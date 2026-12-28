@@ -64,15 +64,21 @@ class Mail {
                 "(?i)\\b(tomorrow|today|20\\d\\d-\\d\\d-\\d\\d)(?: at| by|,)?"
                     + " (\\d{1,2}):(\\d\\d)\\s*(am|pm)?\\b")
             .matcher(s);
-    if (!m.find()) return "";
+    if (!m.find()) return Dates.named(s, received);
     try {
       LocalDate d =
           m.group(1).startsWith("20")
               ? LocalDate.parse(m.group(1))
               : received.plusDays(m.group(1).equalsIgnoreCase("today") ? 0 : 1);
       int h = Integer.parseInt(m.group(2));
+      if (m.group(4) != null && (h < 1 || h > 12)) return "";
       if (m.group(4) != null) h = h % 12 + (m.group(4).equalsIgnoreCase("pm") ? 12 : 0);
-      return d + " " + LocalTime.of(h, Integer.parseInt(m.group(3)));
+      String result =
+          d
+              + " "
+              + LocalTime.of(h, Integer.parseInt(m.group(3)))
+                  .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+      return m.find() ? "" : result;
     } catch (Exception e) {
       return "";
     }
@@ -88,14 +94,17 @@ class Mail {
     JSONArray list =
         read("messages?maxResults=50&q=in%3Ainbox%20newer_than%3A7d", token)
             .optJSONArray("messages");
+    for (String k : keys("mail/"))
+      if (!k.startsWith("mail/local")
+          && Long.parseLong(fields(k)[0]) < now() - num("retain", 30) * 86400000L) {
+        put(k, "");
+        put("attachment" + k, "");
+      }
     int alerts = 0;
     for (int j = 0; list != null && j < list.length(); j++) {
       String id = list.getJSONObject(j).getString("id"), key = "mail/" + id;
       if (!get(key).isEmpty()) continue;
-      JSONObject obj =
-          read(
-              "messages/" + id + "?format=metadata&metadataHeaders=Subject&metadataHeaders=From",
-              token);
+      JSONObject obj = read("messages/" + id + "?format=full", token);
       JSONArray headers = obj.getJSONObject("payload").getJSONArray("headers");
       String subject = "", from = "";
       for (int z = 0; z < headers.length(); z++) {
@@ -103,8 +112,15 @@ class Mail {
         if (h.getString("name").equalsIgnoreCase("subject")) subject = clean(h.getString("value"));
         else from = clean(h.getString("value"));
       }
-      String snippet = clean(obj.optString("snippet")), cat = category(subject + " " + snippet);
+      StringBuilder file = new StringBuilder();
+      String snippet = Attachments.body(obj.getJSONObject("payload"), file);
+      if (snippet.isEmpty()) snippet = clean(obj.optString("snippet"));
+      if (subject.isEmpty()) subject = "Untitled notice";
+      if (subject.length() > 400) subject = subject.substring(0, 400);
+      if (snippet.length() > 4000) snippet = snippet.substring(0, 4000);
+      String cat = category(subject + " " + snippet);
       if (!get("account").equals(email)) return;
+      put("attachment" + key, file.toString());
       put(
           key,
           obj.getLong("internalDate") + "|" + cat + "|" + subject + "|" + from + "|" + snippet);

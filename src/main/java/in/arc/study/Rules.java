@@ -4,6 +4,17 @@ import java.time.*;
 import java.util.*;
 
 public class Rules {
+  static String countdown(long days) {
+    return days == 0 ? "Exam today" : days == 1 ? "Exam tomorrow" : days + " days to exam";
+  }
+
+  static String channel(boolean quiet, boolean gradual, long minutes) {
+    if (quiet || gradual && minutes >= 20) return "Quiet";
+    if (gradual && minutes >= 15) return "Vibrate";
+    if (gradual && minutes <= 5) return "Final call";
+    return "Classes";
+  }
+
   static int restriction(boolean exhausted, boolean studying, boolean allowed) {
     return (exhausted ? 1 : 0) | (studying && !allowed ? 2 : 0);
   }

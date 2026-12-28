@@ -14,10 +14,11 @@ import java.util.*;
 public class Ring extends Activity {
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    init(this);
     Intent i = getIntent();
     String key = i.getStringExtra("key");
     LinearLayout v = new LinearLayout(this);
-    v.setOrientation(1);
+    v.setOrientation(LinearLayout.VERTICAL);
     v.setGravity(Gravity.CENTER);
     v.setBackgroundColor(0xff100f17);
     setContentView(v);
@@ -25,7 +26,10 @@ public class Ring extends Activity {
     t.setText(i.getStringExtra("title") + "\n" + i.getStringExtra("text"));
     t.setTextSize(28);
     v.addView(t);
-    for (String a : new String[] {"Dismiss", "Snooze"}) {
+    for (String a :
+        num("repeats", 0) < num("maxSnooze", 3)
+            ? new String[] {"Dismiss", "Snooze"}
+            : new String[] {"Dismiss"}) {
       Button x = new Button(this);
       x.setText(a);
       x.setOnClickListener(

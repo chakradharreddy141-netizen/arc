@@ -23,6 +23,8 @@ class Import {
   static String validate(String s) {
     String[] f = s.trim().split("\\|", -1);
     if (f.length != 6
+        || !f[1].matches("[0-9]{2}:[0-9]{2}")
+        || !f[2].matches("[0-9]{2}:[0-9]{2}")
         || f[3].trim().isEmpty()
         || !f[5].matches("[012]")
         || !LocalTime.parse(f[2]).isAfter(LocalTime.parse(f[1])))
@@ -32,7 +34,18 @@ class Import {
   }
 
   static String ocr(Bitmap b, TextRecognizer r) throws Exception {
-    return Tasks.await(r.process(InputImage.fromBitmap(b, 0))).getText();
+    var result = Tasks.await(r.process(InputImage.fromBitmap(b, 0)));
+    StringBuilder grid = new StringBuilder();
+    List<Geometry.Cell> cells = new ArrayList<>();
+    for (var block : result.getTextBlocks())
+      for (var line : block.getLines())
+        for (var word : line.getElements()) {
+          var bounds = word.getBoundingBox();
+          if (bounds != null)
+            cells.add(new Geometry.Cell(bounds.centerX(), bounds.centerY(), word.getText()));
+        }
+    String slots = Geometry.parse(cells);
+    return slots.isEmpty() ? result.getText() : slots + "\n" + result.getText();
   }
 
   static void read(Main a, Uri uri) {
@@ -56,7 +69,11 @@ class Import {
                                 (int) (ratio * p.getHeight()),
                                 Bitmap.Config.ARGB_8888);
                         b.eraseColor(Color.WHITE);
-                        p.render(b, null, null, 1);
+                        p.render(
+                            b,
+                            null,
+                            null,
+                            android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                         text.append(ocr(b, r)).append("\n");
                         b.recycle();
                       }
@@ -104,25 +121,45 @@ class Import {
                           + "|"
                           + (m.group(6) == null ? "0" : m.group(6))
                           + "\n");
-                a.runOnUiThread(
-                    () ->
-                        a.form(
-                            "Review · first 12 PDF pages",
-                            new String[] {
-                              "One row per class\nMon|09:00|10:00|Math|F101|0",
-                              "Extracted source · reference only"
-                            },
-                            new String[] {rows.toString(), text.toString()},
-                            x -> {
-                              String[] lines = x[0].split("\\n");
-                              for (String line : lines) validate(line);
-                              for (String line : lines) put(term() + id(), line.trim());
-                            }));
+                a.runOnUiThread(() -> review(a, rows.toString(), text.toString()));
               } catch (Exception e) {
-                a.runOnUiThread(
-                    () -> a.say("Unable to read file. Try a PNG or plain text timetable."));
+                a.runOnUiThread(() -> a.say("Unable to read file. Try PNG or plain text."));
               }
             })
         .start();
+  }
+
+  static void review(Main a, String draft, String source) {
+    new AlertDialog.Builder(a)
+        .setTitle("Import timetable")
+        .setMessage("Review up to 12 PDF pages. Check every class before saving.")
+        .setPositiveButton("Local review", (dlg, w) -> edit(a, draft, source))
+        .setNeutralButton(
+            "Gemini review",
+            (dlg, w) ->
+                Gemini.preview(
+                    a,
+                    "Extract timetable rows only. Format Mon|09:00|10:00|Course|Room|0. Leave room"
+                        + " blank if unknown. Use 0 weekly, 1 odd, 2 even. Do not guess.\\n"
+                        + source,
+                    r -> edit(a, r.replace("```", "").trim(), source)))
+        .show();
+  }
+
+  static void edit(Main a, String draft, String source) {
+    a.form(
+        "Review classes",
+        new String[] {
+          "One row per class\nMon|09:00|10:00|Math|F101|0", "Extracted source · reference only"
+        },
+        new String[] {draft, source},
+        x -> {
+          String[] lines = x[0].split("\\n");
+          for (String line : lines) validate(line);
+          Set<String> existing = new HashSet<>();
+          for (String key : keys(term())) existing.add(get(key));
+          if (lines.length > 500) throw new IllegalArgumentException();
+          for (String line : lines) if (existing.add(line.trim())) put(term() + id(), line.trim());
+        });
   }
 }

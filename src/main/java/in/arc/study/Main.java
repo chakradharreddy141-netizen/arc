@@ -35,7 +35,7 @@ public class Main extends Activity {
 
   LinearLayout box(boolean row) {
     LinearLayout l = new LinearLayout(this);
-    l.setOrientation(row ? 0 : 1);
+    l.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
     l.setGravity(Gravity.CENTER_VERTICAL);
     return l;
   }
@@ -68,7 +68,7 @@ public class Main extends Activity {
     t.setGravity(Gravity.CENTER);
     t.setMinHeight(dp(48));
     t.setOnClickListener(v -> r.run());
-    if (l.getOrientation() == 0) weight(t);
+    if (l.getOrientation() == LinearLayout.HORIZONTAL) weight(t);
     else t.setWidth(getResources().getDisplayMetrics().widthPixels);
   }
 
@@ -213,6 +213,8 @@ public class Main extends Activity {
       } else t.setTextColor(soft);
     }
     label(page, titles[tab], 30, ink);
+    if (tab != 3 && !Guard.live && (num("until", 0) > now() || !keys("limit/").isEmpty()))
+      btn(page, "Blocking inactive · check accessibility", () -> show(3));
     if (tab == 0) assistant();
     else if (tab == 1) schedule();
     else if (tab == 2) focus();
@@ -231,9 +233,11 @@ public class Main extends Activity {
                   .atZone(ZoneId.systemDefault())
                   .toInstant()
                   .toEpochMilli();
-          if (a[0].contains("|") || t <= now() || a[0].isEmpty())
+          if (a[0].contains("|") || a[0].length() > 500 || t <= now() || a[0].isEmpty())
             throw new IllegalArgumentException();
           for (String n : a[2].split(",", -1)) number(n, 0, 525600);
+          put("done" + key, false);
+          put("later" + key, 0);
           put(key, t + "|" + a[0] + "|" + a[2]);
         });
   }
@@ -253,6 +257,34 @@ public class Main extends Activity {
   }
 
   void assistant() {
+    for (String k : classes(today())) {
+      String[] f = fields(k);
+      if (ms(today(), f[2]) <= now() && get("att/" + k + "/" + today()).isEmpty())
+        btn(page, "Record attendance · " + f[3], () -> mark(k, today()));
+    }
+    if (tasks().size() > 1) {
+      long prev = 0;
+      for (String key : tasks()) {
+        long due = Long.parseLong(fields(key)[0]);
+        if (due > now() && prev > now() && due - prev <= 3600000) {
+          label(page, "Two deadlines within an hour · " + stamp(due), 14, purple);
+          break;
+        }
+        prev = due;
+      }
+    }
+    var ai = row(page);
+    btn(ai, "Ask Gemini", () -> Gemini.ask(this, ""));
+    btn(
+        ai,
+        "Summarize today",
+        () ->
+            Gemini.chat(
+                this,
+                "Summarize today. Prioritize exams, changes, deadlines and conflicts. Group"
+                    + " duplicates.",
+                "",
+                true));
     var hero = card("Up next", brief());
     paint(hero, 0xff30264a, 20);
     btn(hero, "Ask Arc", this::ask);
@@ -296,6 +328,16 @@ public class Main extends Activity {
           });
       btn(rr, "Edit", () -> task(k, f[1], editable(t)));
       btn(rr, "Study", () -> show(2));
+      if (f[1].toLowerCase(Locale.ROOT).matches(".*(quiz|exam|midsem|compre).*") && t > now())
+        label(
+            c,
+            Rules.countdown(
+                java.time.temporal.ChronoUnit.DAYS.between(
+                    today(), Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalDate())),
+            14,
+            purple);
+      if (k.startsWith("task/mail/") && !get(k.substring(5)).isEmpty())
+        btn(c, "Original notice", () -> Extras.notice(this, k.substring(5)));
     }
     var mail =
         card(
@@ -331,11 +373,29 @@ public class Main extends Activity {
                             + "|Manual|"
                             + Mail.clean(a[1]))));
     List<String> mails = keys("mail/");
+    if (!mails.isEmpty())
+      btn(
+          page,
+          "Restore hidden messages",
+          () -> {
+            for (String k : mails) put("hide" + k, false);
+            render();
+          });
     mails.sort(Comparator.comparingLong(k -> -Long.parseLong(fields(k)[0])));
     for (String k : mails) {
       if (!matches(get(k)) || yes("hide" + k)) continue;
       String[] f = fields(k);
-      var c = card(f[2], f[1] + "  ·  " + stamp(Long.parseLong(f[0])) + "\n" + f[3] + "\n" + f[4]);
+      var c =
+          card(
+              f[2],
+              f[1]
+                  + "  ·  "
+                  + stamp(Long.parseLong(f[0]))
+                  + "\n"
+                  + f[3]
+                  + "\n"
+                  + (f[4].length() > 280 ? f[4].substring(0, 280) + "…" : f[4]));
+      if (f[4].length() > 280) btn(c, "Read full saved text", () -> Extras.notice(this, k));
       String due =
           Mail.due(
               f[2] + " " + f[4],
@@ -343,6 +403,7 @@ public class Main extends Activity {
                   .atZone(ZoneId.systemDefault())
                   .toLocalDate());
       String tk = "task/" + k;
+      Extras.actions(this, c, k, f, due);
       if (!due.isEmpty()) label(c, "Possible deadline · " + due, 14, purple);
       var cr = row(c);
       btn(
@@ -360,7 +421,8 @@ public class Main extends Activity {
                       + f[2]
                       + "|1440,180,30,0");
               refresh();
-            } else task(tk, f[2], due);
+            } else
+              task(tk, f[2], get(tk).isEmpty() ? due : editable(Long.parseLong(fields(tk)[0])));
           });
       if (!k.startsWith("mail/local"))
         btn(
@@ -453,6 +515,10 @@ public class Main extends Activity {
   }
 
   void schedule() {
+    if (!getSystemService(NotificationManager.class).areNotificationsEnabled()
+        || Build.VERSION.SDK_INT >= 34
+            && !getSystemService(NotificationManager.class).canUseFullScreenIntent())
+      btn(page, "Check alarm display permissions", () -> show(3));
     String alarm = num("nextWake", 0) == 0 ? "No alarm in next 31 days" : stamp(num("nextWake", 0));
     var top =
         card(
@@ -522,6 +588,7 @@ public class Main extends Activity {
                     + (start <= now() && end > now() ? "   ·   Now" : "")
                     + (att.isEmpty() ? "" : "   ·   " + (att.equals("P") ? "Present" : "Absent")));
         var rr = row(c);
+        btn(c, "Course alerts & options", () -> Extras.options(this, k));
         btn(rr, "Attendance", () -> mark(k, d));
         btn(rr, "Edit", () -> course(k, get(k)));
         btn(rr, "Cancel once", () -> toggle("skip" + d + k));
@@ -576,12 +643,45 @@ public class Main extends Activity {
   }
 
   void focus() {
+    if (num("until", 0) > 0 && num("until", 0) <= now()) finishStudy();
+    btn(
+        page,
+        get("routine").isEmpty()
+            ? "Schedule daily study"
+            : "Daily study · " + get("routine") + " · " + num("duration", 60) + " min",
+        () ->
+            form(
+                "Daily study",
+                new String[] {"HH:mm · clear to disable", "Minutes"},
+                new String[] {get("routine"), "" + num("duration", 60)},
+                v -> {
+                  if (!v[0].isEmpty()) LocalTime.parse(v[0]);
+                  int n = number(v[1], 1, 720);
+                  put("routine", v[0]);
+                  put("duration", n);
+                }));
+
     boolean active = num("until", 0) > now();
     var c =
         card(
             active ? "Study until " + stamp(num("until", 0)) : "Study session",
             "Only allowed apps will open. Daily limits always apply.");
     if (active) {
+      TextView countdown = label(c, "", 26, purple);
+      Runnable timer =
+          new Runnable() {
+            public void run() {
+              if (!countdown.isAttachedToWindow()) return;
+              long secs = (num("until", 0) - now() + 999) / 1000;
+              if (secs <= 0) {
+                render();
+                return;
+              }
+              countdown.setText(String.format(Locale.ROOT, "%02d:%02d", secs / 60, secs % 60));
+              countdown.postDelayed(this, 1000);
+            }
+          };
+      countdown.post(timer);
       btn(c, "End session", () -> confirm("End this session early?", Data::finishStudy));
       btn(
           c,
@@ -746,6 +846,18 @@ public class Main extends Activity {
   }
 
   void settings() {
+    var cloud =
+        card(
+            "Gemini",
+            get("credential").isEmpty()
+                ? "Optional · currently local only"
+                : "Key stored on device · " + Gemini.model());
+    btn(cloud, "Configure Gemini", () -> Gemini.setup(this));
+    btn(cloud, "Browse archived semesters", () -> Extras.history(this));
+    btn(
+        cloud,
+        yes("gradual") ? "Use fixed priority" : "Increase priority as class approaches",
+        () -> toggle("gradual"));
     var c =
         card(
             "Device access",
@@ -829,7 +941,7 @@ public class Main extends Activity {
         a,
         "Test alarm in 15 seconds",
         () -> {
-          put("snooze", now() + 15000);
+          put("alarmTest", now() + 15000);
           refresh();
         });
     var s = card("Semester", date("begin", 0) + "  –  " + date("end", 120));
@@ -868,10 +980,20 @@ public class Main extends Activity {
             confirm(
                 "Archive the current classes and attendance locally? Tasks and focus rules remain.",
                 () -> {
+                  put("archive/" + id(), get("term") + "|" + get("begin") + "|" + get("end"));
                   put("term", id());
                   put("begin", today());
                   put("end", today().plusDays(120));
                 }));
+    btn(
+        page,
+        "Inbox retention",
+        () ->
+            form(
+                "Local mail cache",
+                new String[] {"Days to retain synced email (7–365)"},
+                new String[] {"" + num("retain", 30)},
+                value -> put("retain", number(value[0], 7, 365))));
     if (!get("account").isEmpty())
       btn(
           page,
@@ -883,8 +1005,25 @@ public class Main extends Activity {
                     put("account", "");
                     getSystemService(android.app.job.JobScheduler.class).cancel(12);
                     Mail.client(this).signOut();
-                    for (String k : keys("mail/")) if (!k.startsWith("mail/local")) put(k, "");
+                    for (String k : keys("mail/"))
+                      if (!k.startsWith("mail/local")) {
+                        put(k, "");
+                        put("attachment" + k, "");
+                      }
                   }));
+    btn(
+        page,
+        "Wake-up snooze",
+        () ->
+            form(
+                "Snooze",
+                new String[] {"Minutes", "Maximum repeats"},
+                new String[] {"" + num("snoozeLength", 5), "" + num("maxSnooze", 3)},
+                v -> {
+                  int length = number(v[0], 1, 60), count = number(v[1], 0, 20);
+                  put("snoozeLength", length);
+                  put("maxSnooze", count);
+                }));
     btn(page, "Back to Assistant", () -> show(0));
   }
 }

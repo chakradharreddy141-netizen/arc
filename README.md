@@ -1,8 +1,8 @@
 ![Arc](docs/arc.svg)
 
-[Download the signed preview](https://github.com/chakradharreddy141-netizen/arc/releases/tag/v0.1.0) · [All releases](https://github.com/chakradharreddy141-netizen/arc/releases) · [Report an issue](https://github.com/chakradharreddy141-netizen/arc/issues)
+[Download the signed APK](https://github.com/chakradharreddy141-netizen/arc/releases/tag/v1.0.0) · [All releases](https://github.com/chakradharreddy141-netizen/arc/releases) · [Report an issue](https://github.com/chakradharreddy141-netizen/arc/issues)
 
-**Android 9+ · Personal-use preview**  
+**Android 9+ · Arc 1.0 · Personal use**
 Start with a class, add a deadline and choose which apps can interrupt a study session. All three work offline. Google sign-in requires separate configuration.
 
 <p align="center">
@@ -19,11 +19,11 @@ Start with a class, add a deadline and choose which apps can interrupt a study s
 | Schedule | Review imported classes, switch between day and week, mark holidays and cancellations, track attendance by subject and calculate how many classes you can miss or need to attend. |
 | Focus | Set daily app budgets and grace periods, choose an allowlist and start timed study. Review study minutes, completed tasks and blocked attempts over seven days. |
 
-A home-screen widget combines your next class, earliest pending task and study status. Morning and evening notifications include a short inbox digest. Sunday briefings include a weekly review.
+Choose the combined home-screen widget or dedicated class, deadline and focus widgets. Morning and evening notifications include a short inbox digest. Sunday briefings include a weekly review.
 
 ## First five minutes
 
-1. Install the APK from Releases. Allow notifications. In Arc Settings, check exact alarms, full-screen alarm access and sound settings. Run the 15-second test with your phone locked. Keep a backup alarm during testing.
+1. Install the APK from Releases. Allow notifications. In Arc Settings, check exact alarms, full-screen alarm access and sound settings. Run the 15-second test with your phone locked. Keep a backup alarm until you have verified overnight delivery on your device.
 2. Set semester dates and an attendance goal. Add a class in Schedule. Enter Mon for recurring Mondays or a full date for a one-off class.
 3. Wake-up defaults to two hours before the first class. For an 11 AM lecture after another class, alerts default to 10:40, 10:45, 10:50 and 10:55. “I'm going” stops that sequence. Days without classes have no automatic wake-up.
 4. Add an exam or paste a notice such as “Due tomorrow at 11:59 pm”. Verify the suggested time before tapping Remind me. Ambiguous dates need manual entry.
@@ -39,7 +39,7 @@ Mon|11:00|11:50|Digital Design|F201|0
 Wed|14:00|16:00|Physics Lab|Lab 2|1
 ~~~
 
-The last field selects every week (0), odd weeks (1) or even weeks (2), counted from the week containing semester start. Check the editable rows before saving. Import appends classes. Dense grids may need manual reconstruction. Semester rollover preserves previous class records locally, with no archive browser yet.
+The last field selects every week (0), odd weeks (1) or even weeks (2), counted from the week containing semester start. Check the editable rows before saving. Import appends classes. Dense grids may need manual reconstruction. Browse past classes and attendance in Settings after semester rollover. Arc can detect some grids with weekday headers and compact time ranges such as 09:00-10:00. Gemini can propose rows from extracted text if you choose to share it.
 
 ## Independent blocking rules
 
@@ -47,18 +47,18 @@ An exhausted daily limit still applies to a study tool on the allowlist. Ending 
 
 Arc uses foreground package events and Android usage history. It does not request accessibility window contents or run a VPN. Settings, the launcher and essential system surfaces remain reachable. Permission revocation, force-stop and device battery policies can interrupt protection. Multi-window and midnight-spanning usage are experimental.
 
-## Gmail and privacy
+## Assistant and privacy
 
-No email password is needed. The project owner must enable Gmail API, configure Google OAuth consent and register an Android OAuth client. Campus policies may restrict access.
+[Connect Gmail and Gemini](docs/CONNECT.md) · Both integrations are optional. Neither requires sending a password or API key to the maintainer.
 
-- Package ID — in.arc.study
-- Release SHA-1 — F4:BB:82:91:BF:C1:E1:C6:8B:8A:C0:9F:53:BA:EF:35:83:F4:1C:B6
-- Requested scope — https://www.googleapis.com/auth/gmail.readonly
-- Debug builds need their own certificate registration.
+- **Local mode** uses keyword matching, explicit date extraction and an on-device digest. Review conflicting dates manually. You can apply a class cancellation, move an occurrence, change a room or revise a task from a matching notice. The app requires your confirmation.
+- **Google sign-in** requests Gmail read-only access. A refresh checks up to 50 recent inbox messages from seven days and processes message bodies. Device storage includes headers, up to 4,000 characters of body text or a snippet, and a supported attachment reference. Local OCR can read the first supported image or PDF up to 5 MB and six PDF pages per notice. Refresh manually or let Android schedule work approximately every 30 minutes.
+- **Gemini** uses a personal API key encrypted using Android Keystore. The editable outgoing request may include tasks, the next week of classes, up to 25 saved notices and the previous exchange. Review it each time. Sending is optional and subject to Google's terms and usage fees. Generated answers can be wrong. Verify cited messages before acting.
+- **Storage** uses app-private preferences without separate encryption for academic content. Synced mail expires after 30 days by default on refresh. Disconnect clears synced mail. Saved tasks and manually saved attachment text remain. Clearing app storage erases local records.
 
-The connector requests up to 50 inbox messages from the last seven days. Sender, subject, snippet, dates and identifiers are stored in app-private preferences. Refresh is manual or approximately every 30 minutes subject to Android scheduling. Disconnect clears synced previews and retains saved tasks. Local records have no additional encryption. Android backup is disabled. Clearing app storage erases local records.
+## Study and reminders
 
-Classification and Ask Arc use local rules. They can miss notices and misinterpret dates. Live Gmail access remains unverified.
+Schedule daily study or start a timer manually. If blocking is unavailable at the scheduled start, Arc reports a skipped session. Review Accessibility after updating. Class overrides support separate timing and muting. Graduated alerts use quiet, vibration and audible channels. Android notification settings and idle restrictions can affect delivery. Alarm snooze length and maximum repeats are configurable.
 
 ## Build and test
 
@@ -75,8 +75,6 @@ On Windows use gradlew.bat. The release task generates an unsigned APK under bui
 
 Start with Rules for policy, Alerts for scheduling, Guard for enforcement, Import for OCR and Mail for inbox handling.
 
-## Validation and roadmap
+## Verification
 
-Seven JVM tests cover restriction combinations, reminder offsets, recurrence, attendance, notice parsing and class validation. Android 14 emulator checks covered installation, navigation, a short alarm and study interception. Physical-device overnight reliability, daily usage accuracy, live Gmail, complex imports and update migrations need validation.
-
-Planned work includes conversational AI with source-linked summaries, attachment analysis, revised deadlines, confirmed email-to-schedule changes, better grid recognition, graduated reminders, per-course overrides, dedicated widgets and a browsable semester archive.
+Read [the v1.0 test report](docs/TESTING.md) for checks and limitations. Live Gmail and Gemini account access, physical-device overnight alarms, manufacturer battery policies and real campus timetable accuracy remain unverified.
