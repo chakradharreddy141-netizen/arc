@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 230">
+<rect width="960" height="230" rx="28" fill="#100f17"/>
+<path d="M185 132 A63 63 0 1 1 120 52" fill="none" stroke="#b39aff" stroke-width="18" stroke-linecap="round"/>
+<circle cx="171" cy="69" r="15" fill="#eedfff"/>
+<g font-family="Arial,sans-serif"><text x="248" y="117" font-size="74" font-weight="bold" fill="#faf8ff">Arc</text>
+<text x="250" y="166" font-size="27" fill="#c9c0db">Academic tasks, class schedules and focused study.</text></g></svg>
