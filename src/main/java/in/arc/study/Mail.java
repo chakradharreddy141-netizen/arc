@@ -51,7 +51,9 @@ class Mail {
   static String category(String s) {
     s = s.toLowerCase(Locale.ROOT);
     if (s.matches(".*(cancel|reschedul|venue change|postpon).*")) return "Schedule change";
-    if (s.matches(".*(quiz|exam|midsem|compre|viva).*")) return "Exam";
+    if (s.matches(
+        "(?s).*\\b(quiz(?:zes)?|exam(?:ination)?s?|midsems?|compre(?:hensive)?s?|vivas?)\\b.*"))
+      return "Exam";
     if (s.matches(".*(submit|deadline|due |assignment|registration|report|lab record).*"))
       return "Action";
     if (s.matches(".*(internship|opportunit|scholarship|workshop).*")) return "Opportunity";

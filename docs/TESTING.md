@@ -21,6 +21,6 @@ No personal mailbox, live Gemini request, provider billing, campus authorization
 
 ## 1.0.1 student workflows
 
-All 27 local unit tests passed. New cases cover mailing-list headers and quotes, midnight and noon, room codes, empty cells and breaks. The Android emulator imported a six-day image offline into 45 weekly classes. Monday through Friday had eight classes each and Saturday had five. The preview excluded the break. The first class began at 2 AM and the schedule showed a midnight wake-up. This checks scheduling only. Overnight delivery and live account access need separate device checks.
+All 28 local unit tests passed. New cases cover mailing-list headers and quotes, midnight and noon, room codes, empty cells and breaks. The Android emulator imported a six-day image offline into 45 weekly classes. Monday through Friday had eight classes each and Saturday had five. The preview excluded the break. The first class began at 2 AM and the schedule showed a midnight wake-up. This checks scheduling only. Overnight delivery and live account access need separate device checks.
 
 For regression testing, upgrade a populated 1.0.0 installation without clearing data. Check the next task and class, open the class editor, test an empty course name, then switch the clock preference and verify existing times. Scroll the populated week and switch tabs during frame measurement.

@@ -8,6 +8,12 @@ import org.junit.Test;
 
 public class StudentTest {
   @Test
+  public void examWords() {
+    assertEquals("Action", Mail.category("Lab report Submit https://example.org"));
+    assertEquals("Exam", Mail.category("Final examinations"));
+  }
+
+  @Test
   public void localPreview() {
     assertEquals("", Preview.sender("<mailto:group+unsubscribe@example.org>"));
     assertEquals("Faculty", Preview.sender("Faculty <example@example.org>"));
