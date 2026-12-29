@@ -98,7 +98,7 @@ class Mail {
             .optJSONArray("messages");
     for (String k : keys("mail/"))
       if (!k.startsWith("mail/local")
-          && Long.parseLong(fields(k)[0]) < now() - num("retain", 30) * 86400000L) {
+          && Inbox.timestamp(get(k)) < now() - num("retain", 30) * 86400000L) {
         put(k, "");
         put("attachment" + k, "");
       }
@@ -135,11 +135,14 @@ class Mail {
   static String digest() {
     int all = 0, important = 0;
     StringBuilder s = new StringBuilder();
+    long midnight = ms(today(), "00:00");
     for (String k : keys("mail/")) {
-      String[] f = fields(k);
-      if (Long.parseLong(f[0]) < ms(today(), "00:00")) continue;
+      String raw = get(k);
+      if (raw.isEmpty() || Inbox.timestamp(raw) < midnight) continue;
+      int category = raw.indexOf('|') + 1, subject = raw.indexOf('|', category) + 1;
       all++;
-      if (!f[1].equals("Other") && important++ < 4) s.append("\n• ").append(f[2]);
+      if (!raw.startsWith("Other|", category) && important++ < 4)
+        s.append("\n• ").append(raw, subject, raw.indexOf('|', subject));
     }
     return all + " emails today · " + important + " flagged" + s;
   }

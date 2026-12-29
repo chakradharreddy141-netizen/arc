@@ -19,10 +19,37 @@ import java.util.function.Consumer;
 public class Main extends Activity {
   LinearLayout page, nav;
   ScrollView scroll;
+  final ScrollView[] panes = new ScrollView[3];
   int tab, shift, previous;
   boolean week;
   String query = "";
-  int section = 0, mailCount = 6;
+  int section = 0, mailOffset;
+  String lastSearch = "";
+
+  final LinearLayout[] tabs = new LinearLayout[2];
+  final long[] built = new long[2];
+  final SharedPreferences.OnSharedPreferenceChangeListener invalidate =
+      (prefs, key) -> {
+        this.revision++;
+        Arrays.fill(tabs, null);
+      };
+  TextView preferences;
+  final java.util.concurrent.ExecutorService mailWorker =
+      java.util.concurrent.Executors.newSingleThreadExecutor();
+  java.util.concurrent.Future<?> loading;
+  int request;
+  boolean reading;
+  long revision;
+  boolean guardAtBuild;
+
+  @Override
+  public void onDestroy() {
+    request++;
+    mailWorker.shutdownNow();
+    p.unregisterOnSharedPreferenceChangeListener(invalidate);
+    super.onDestroy();
+  }
+
   Handler handler = new Handler(Looper.getMainLooper());
   static final int ink = 0xfff6f4fc,
       soft = 0xffb9b4c9,
@@ -50,6 +77,9 @@ public class Main extends Activity {
 
   TextView label(LinearLayout l, String s, int n, int color) {
     TextView t = new TextView(this);
+    if (Build.VERSION.SDK_INT >= 29)
+      t.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE);
+    t.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
     t.setText(s);
     t.setTextColor(color);
     t.setTextSize(n);
@@ -101,6 +131,7 @@ public class Main extends Activity {
   LinearLayout card(String title, String body) {
     LinearLayout c = box(false);
     paint(c, panel, 19);
+
     c.setPadding(dp(12), dp(9), dp(12), dp(9));
     var lp = new LinearLayout.LayoutParams(-1, -2);
     lp.bottomMargin = dp(12);
@@ -152,7 +183,9 @@ public class Main extends Activity {
     if (i == 3 && tab != 3) previous = tab;
     section = 0;
     tab = i;
-    render();
+    returningToTop = true;
+    drawTab(true);
+    returningToTop = false;
     scroll.scrollTo(0, 0);
   }
 
@@ -164,11 +197,13 @@ public class Main extends Activity {
   public void onCreate(Bundle b) {
     super.onCreate(b);
     init(this);
+    p.registerOnSharedPreferenceChangeListener(invalidate);
     if (get("begin").isEmpty()) {
       put("begin", today());
       put("end", today().plusDays(120));
     }
     LinearLayout root = box(false);
+    getWindow().setBackgroundDrawable(null);
     root.setBackgroundColor(bg);
     root.setOnApplyWindowInsetsListener(
         (v, i) -> {
@@ -183,12 +218,20 @@ public class Main extends Activity {
     label(top, "Arc", 23, ink);
     weight(label(top, "", 12, soft));
     btn(top, "Settings", () -> show(tab == 3 ? previous : 3));
-    top.getChildAt(3).setLayoutParams(new LinearLayout.LayoutParams(dp(96), -2));
-    scroll = new ScrollView(this);
-    page = box(false);
-    page.setPadding(dp(18), 0, dp(18), dp(20));
-    scroll.addView(page);
-    root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    preferences = (TextView) top.getChildAt(3);
+    preferences.setLayoutParams(new LinearLayout.LayoutParams(dp(96), -2));
+    FrameLayout host = new FrameLayout(this);
+    root.addView(host, new LinearLayout.LayoutParams(-1, 0, 1));
+    for (int i = 0; i < panes.length; i++) {
+      ScrollView pane = new ScrollView(this);
+      pane.setVerticalFadingEdgeEnabled(false);
+      pane.setVisibility(View.INVISIBLE);
+      LinearLayout content = box(false);
+      content.setPadding(dp(18), 0, dp(18), dp(20));
+      pane.addView(content);
+      host.addView(pane);
+      panes[i] = pane;
+    }
     nav = row(root);
     nav.setBackgroundColor(0xff191822);
     nav.setPadding(dp(8), dp(4), dp(8), dp(4));
@@ -205,23 +248,73 @@ public class Main extends Activity {
   }
 
   void render() {
-    page.removeAllViews();
-    nav.removeAllViews();
+    if (isDestroyed() || isFinishing()) return;
+    Arrays.fill(tabs, null);
+    drawTab(false);
+  }
+
+  void drawTab(boolean navigate) {
+    request++;
+    if (loading != null) loading.cancel(true);
+    reading = false;
+    long minute = now() / 60000;
+    if (!lastSearch.equals(query)) {
+      tabs[0] = null;
+      mailOffset = 0;
+      lastSearch = query;
+    }
+    if (guardAtBuild != Guard.live) {
+      Arrays.fill(tabs, null);
+      guardAtBuild = Guard.live;
+    }
+
+    boolean reuse =
+        navigate && tab < 2 && tabs[tab] != null && built[tab] == minute && num("until", 0) == 0;
+    // Keep measured content attached for a fast return. Focus and Settings
+    // share a pane and always rebuild to refresh permissions and timers.
+    ScrollView target = panes[Math.min(tab, 2)];
+    if (scroll != target) {
+      if (scroll != null) scroll.setVisibility(View.INVISIBLE);
+      scroll = target;
+      scroll.setVisibility(View.VISIBLE);
+      page = (LinearLayout) scroll.getChildAt(0);
+    }
+    if (!reuse) page.removeAllViews();
+    String menu = tab == 3 ? "Close" : "Settings";
+    if (!menu.contentEquals(preferences.getText())) preferences.setText(menu);
     String[] titles = {"Assistant", "Schedule", "Focus", "Settings"};
     for (int i = 0; i < 3; i++) {
       int j = i;
-      btn(nav, titles[i], () -> show(j));
+      if (nav.getChildCount() <= i) {
+        btn(nav, titles[i], () -> show(j));
+        TextView t = (TextView) nav.getChildAt(i);
+        t.setCompoundDrawablesWithIntrinsicBounds(
+            0, new int[] {R.drawable.inbox, R.drawable.calendar, R.drawable.focus}[i], 0, 0);
+        t.setCompoundDrawablePadding(dp(3));
+        t.setPadding(0, dp(6), 0, dp(6));
+        t.setTextSize(13);
+      }
       TextView t = (TextView) nav.getChildAt(i);
-      t.setCompoundDrawablesWithIntrinsicBounds(
-          0, new int[] {R.drawable.inbox, R.drawable.calendar, R.drawable.focus}[i], 0, 0);
-      t.setCompoundDrawablePadding(dp(3));
-      t.setPadding(0, dp(6), 0, dp(6));
-      t.setTextSize(13);
+      if (t.getTag() != null && t.isSelected() == (i == tab)) continue;
+      t.setTag(Boolean.TRUE);
+      t.setSelected(i == tab);
       if (i == tab) {
         paint(t, 0xff302647, 24);
         t.setTextColor(purple);
-      } else t.setTextColor(soft);
+      } else {
+        t.setBackground(null);
+        t.setTextColor(soft);
+      }
     }
+    if (reuse) return;
+    indexed(this::content);
+    if (tab < 2 && !reading) {
+      tabs[tab] = page;
+      built[tab] = minute;
+    }
+  }
+
+  void content() {
     if (tab != 3)
       label(
           page,
@@ -233,8 +326,6 @@ public class Main extends Activity {
     label(page, new String[] {"Your day", "Schedule", "Focus", "Settings"}[tab], 30, ink);
     if (tab != 3 && !Guard.live && (num("until", 0) > now() || !keys("limit/").isEmpty()))
       btn(page, "Blocking inactive · check accessibility", () -> show(3));
-    ((TextView) ((LinearLayout) ((LinearLayout) scroll.getParent()).getChildAt(0)).getChildAt(3))
-        .setText(tab == 3 ? "Close" : "Settings");
     if (tab == 0) assistant();
     else if (tab == 1) schedule();
     else if (tab == 2) focus();
@@ -277,14 +368,31 @@ public class Main extends Activity {
   }
 
   void assistant() {
-    for (String k : classes(today())) {
+    List<String> missing = new ArrayList<>();
+    LocalDate date = today();
+    for (String k : classes(date)) {
       String[] f = fields(k);
-      if (ms(today(), f[2]) <= now() && get("att/" + k + "/" + today()).isEmpty())
-        btn(page, "Record attendance · " + f[3], () -> mark(k, today()));
+      if (ms(today(), f[2]) <= now() && get("att/" + k + "/" + today()).isEmpty()) missing.add(k);
     }
-    if (tasks().size() > 1) {
+    if (!missing.isEmpty())
+      btn(
+          page,
+          "Record attendance · " + missing.size() + " left",
+          () -> {
+            String[] labels = new String[missing.size()];
+            for (int n = 0; n < labels.length; n++) {
+              String[] f = fields(missing.get(n));
+              labels[n] = time(f[1]) + "   " + f[3];
+            }
+            new AlertDialog.Builder(this)
+                .setTitle("Which class?")
+                .setItems(labels, (dlg, n) -> mark(missing.get(n), date))
+                .show();
+          });
+    List<String> pending = tasks();
+    if (pending.size() > 1) {
       long prev = 0;
-      for (String key : tasks()) {
+      for (String key : pending) {
         long due = Long.parseLong(fields(key)[0]);
         if (due > now() && prev > now() && due - prev <= 3600000) {
           label(page, "Two deadlines within an hour · " + stamp(due), 14, purple);
@@ -296,7 +404,7 @@ public class Main extends Activity {
     var hero =
         card(
             "Up next",
-            tasks().isEmpty() && keys(term()).isEmpty()
+            pending.isEmpty() && keys(term()).isEmpty()
                 ? "Add a deadline or import your timetable to see what’s coming up."
                 : brief());
     feature(hero, 0);
@@ -327,7 +435,7 @@ public class Main extends Activity {
             query = "";
             render();
           });
-    for (String k : tasks()) {
+    for (String k : pending) {
       String[] f = fields(k);
       if (!matches(f[1])) continue;
       long t = Long.parseLong(f[0]);
@@ -364,7 +472,8 @@ public class Main extends Activity {
             "Academic inbox",
             get("account").isEmpty()
                 ? "Connect Google or paste a notice to review it locally."
-                : get("account") + "\n" + get("sync") + "\n" + Mail.digest());
+                : get("account") + "\n" + get("sync"));
+
     var mr = row(mail);
     btn(
         mr,
@@ -392,47 +501,102 @@ public class Main extends Activity {
                             + Mail.clean(a[0])
                             + "|Manual|"
                             + Mail.clean(a[1]))));
-    List<String> mails = keys("mail/");
-    if (mails.stream().anyMatch(k -> yes("hide" + k)))
+    inboxTop = mail;
+    loadMessages(mail, false);
+  }
+
+  void loadMessages(LinearLayout mail, boolean paging) {
+    tabs[0] = null;
+    long version = revision;
+    String search = query;
+    int offset = mailOffset, token = request;
+    boolean connected = !get("account").isEmpty();
+    int y = returningToTop ? 0 : scroll.getScrollY();
+
+    if (!paging) label(page, "Loading messages…", 14, soft);
+    reading = true;
+    loading =
+        mailWorker.submit(
+            () -> {
+              List<String> mails = keys("mail/");
+              Inbox inbox = new Inbox(mails, Data::get, k -> yes("hide" + k), search, offset);
+              String digest = connected ? Mail.digest() : "";
+              List<Notice> notices = new ArrayList<>();
+              for (String k : inbox.page()) {
+                if (Thread.currentThread().isInterrupted()) return;
+                String raw = get(k);
+                if (!raw.isEmpty()) notices.add(new Notice(k, raw));
+              }
+              handler.post(
+                  () -> {
+                    if (token != request || isDestroyed() || tab != 0) return;
+                    reading = false;
+                    int start = page.indexOfChild(mail) + 1;
+                    page.removeViews(start, page.getChildCount() - start);
+                    if (connected && !paging) label(mail, digest, 14, soft);
+                    displayInbox(mails, inbox, notices);
+                    if (version == revision) tabs[0] = page;
+                    built[0] = now() / 60000;
+                    if (paging || y > 0)
+                      scroll.post(
+                          () -> {
+                            if (token == request) scroll.scrollTo(0, paging ? mail.getTop() : y);
+                          });
+                  });
+            });
+  }
+
+  boolean returningToTop;
+  LinearLayout inboxTop;
+
+  static final class Notice {
+    final String key, sender, body, due;
+    final String[] parts;
+
+    Notice(String key, String raw) {
+      this.key = key;
+      parts = raw.split("\\|", -1);
+      sender = Preview.sender(parts[3]);
+      body = Preview.body(parts[4]);
+      due =
+          Mail.due(
+              parts[2] + " " + parts[4],
+              Instant.ofEpochMilli(Long.parseLong(parts[0]))
+                  .atZone(ZoneId.systemDefault())
+                  .toLocalDate());
+    }
+  }
+
+  void displayInbox(List<String> mails, Inbox inbox, List<Notice> notices) {
+    boolean hasTasks = !tasks().isEmpty();
+    if (notices.isEmpty() && !query.isEmpty()) label(page, "No matching messages", 14, soft);
+    mailOffset = inbox.offset;
+    if (inbox.hidden)
       btn(
           page,
           "Restore hidden messages",
           () -> {
-            for (String k : mails) put("hide" + k, false);
+            var editor = p.edit();
+            for (String k : mails) editor.remove("hide" + k);
+            editor.apply();
             render();
           });
-    mails.sort(Comparator.comparingLong(k -> -Long.parseLong(fields(k)[0])));
-    int visible = 0;
-    for (String k : mails) {
-      if (!matches(get(k)) || yes("hide" + k)) continue;
-      if (++visible > mailCount) {
-        btn(
-            page,
-            "Show more messages",
-            () -> {
-              mailCount += 10;
-              render();
-            });
-        break;
-      }
-      String[] f = fields(k);
-      String sender = Preview.sender(f[3]);
+    if (inbox.messages.size() > Inbox.SIZE) mailControls(inbox);
+    for (Notice notice : notices) {
+      String k = notice.key;
+      String[] f = notice.parts;
+      String sender = notice.sender;
       var c = card(f[2], "");
       label(
           c,
           (sender.isEmpty() ? "" : sender + " · ") + stamp(Long.parseLong(f[0])),
           13,
           0xff92d8c8);
-      label(c, Preview.body(f[4]), 15, soft);
+      label(c, notice.body, 15, soft);
       c.setOnClickListener(v -> Extras.notice(this, k));
-      String due =
-          Mail.due(
-              f[2] + " " + f[4],
-              Instant.ofEpochMilli(Long.parseLong(f[0]))
-                  .atZone(ZoneId.systemDefault())
-                  .toLocalDate());
+      String due = notice.due;
       String tk = "task/" + k;
-      Extras.actions(this, c, k, f, due);
+      Extras.actions(this, c, k, f, due, hasTasks);
       if (!due.isEmpty())
         label(
             c,
@@ -476,7 +640,33 @@ public class Main extends Activity {
             render();
           });
     }
+    if (inbox.messages.size() > Inbox.SIZE) mailControls(inbox);
     card("Weekly review", weekly());
+  }
+
+  void mailControls(Inbox inbox) {
+    var controls = row(page);
+    if (inbox.offset > 0) btn(controls, "Newer", () -> browse(inbox.offset - Inbox.SIZE));
+    TextView count =
+        label(
+            controls,
+            (inbox.offset + 1)
+                + "–"
+                + (inbox.offset + inbox.page().size())
+                + " of "
+                + inbox.messages.size(),
+            13,
+            soft);
+    count.setGravity(Gravity.CENTER);
+    weight(count);
+    if (inbox.older()) btn(controls, "Older", () -> browse(inbox.offset + Inbox.SIZE));
+  }
+
+  void browse(int offset) {
+    mailOffset = offset;
+    if (loading != null) loading.cancel(true);
+    request++;
+    loadMessages(inboxTop, true);
   }
 
   void sync() {
@@ -548,7 +738,7 @@ public class Main extends Activity {
             new String[] {"Present", "Absent", "Clear"},
             (d, i) -> {
               put("att/" + k + "/" + day, i == 2 ? "" : i == 0 ? "P" : "A");
-              render();
+              drawTab(false);
             })
         .show();
   }
@@ -579,7 +769,7 @@ public class Main extends Activity {
         "‹",
         () -> {
           shift -= week ? 7 : 1;
-          render();
+          drawTab(false);
         });
     btn(
         controls,
@@ -587,106 +777,117 @@ public class Main extends Activity {
         () -> {
           shift = 0;
           week = false;
-          render();
+          drawTab(false);
         });
     btn(
         controls,
         week ? "Day" : "Week",
         () -> {
           week = !week;
-          render();
+          drawTab(false);
         });
     btn(
         controls,
         "›",
         () -> {
           shift += week ? 7 : 1;
-          render();
+          drawTab(false);
         });
     label(page, "Tap a class to edit it or mark attendance.", 13, soft);
     LocalDate first = today().plusDays(shift);
     if (week) first = first.with(DayOfWeek.MONDAY);
-    for (int i = 0; i < (week ? 7 : 1); i++) {
-      LocalDate d = first.plusDays(i);
-      var head = row(page);
-      weight(label(head, day(d), 16, purple));
-      btn(head, yes("off" + d) ? "Restore" : "Holiday", () -> toggle("off" + d));
-      var list = classes(d);
-      if (list.isEmpty()) label(page, yes("off" + d) ? "Holiday" : "No classes", 14, soft);
-      long prev = 0;
-      for (String k : list) {
-        String[] f = fields(k);
-        long start = ms(d, f[1]), end = ms(d, f[2]);
-        if (prev > start) label(page, "Overlapping classes", 14, 0xffffb597);
-        if (prev > 0 && start - prev >= 1800000)
-          btn(page, "Free · " + (start - prev) / 60000 + " min   /   Study", () -> show(2));
-        prev = end;
-        String att = get("att/" + k + "/" + d);
-        int accent =
-            new int[] {0xff91dbca, 0xffc5adff, 0xfff8bf87, 0xff98c7ff}
-                [Math.floorMod(f[3].hashCode(), 4)];
-        String status =
-            (start <= now() && end > now() ? "   •   Now" : "")
-                + (att.isEmpty() ? "" : "   •   " + (att.equals("P") ? "Present" : "Absent"));
-        LinearLayout item = box(false);
-        paint(item, panel, 17);
-        item.setPadding(dp(12), dp(6), dp(12), dp(8));
-        var lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(9);
-        page.addView(item, lp);
-        label(item, time(f[1]) + "  –  " + time(f[2]) + status, 14, accent)
-            .setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        label(item, f[3] + (week && !f[4].isEmpty() ? "   ·   " + f[4] : ""), week ? 15 : 18, ink);
-        if (!week && !f[4].isEmpty()) label(item, f[4], 14, soft);
-        Runnable options =
-            () ->
-                new AlertDialog.Builder(this)
-                    .setTitle(f[3])
-                    .setItems(
-                        new String[] {
-                          "Mark attendance",
-                          "Edit class",
-                          "Skip this class on " + day(d),
-                          "Reminders & remove class"
-                        },
-                        (dialog, which) -> {
-                          switch (which) {
-                            case 0:
-                              mark(k, d);
-                              break;
-                            case 1:
-                              course(k, get(k));
-                              break;
-                            case 2:
-                              toggle("skip" + d + k);
-                              break;
-                            case 3:
-                              Extras.options(this, k);
-                          }
-                        })
-                    .show();
-        item.setOnClickListener(v -> options.run());
-      }
-      for (String k : keys(term()))
-        if (yes("skip" + d + k)) btn(page, "Restore " + fields(k)[3], () -> toggle("skip" + d + k));
-      btn(
-          page,
-          "+ Add class",
+    List<String> courses = keys(term());
+    for (int n = 0; n < (week ? 7 : 1); n++) renderDay(first.plusDays(n), courses);
+    attendance(courses);
+  }
+
+  void renderDay(LocalDate d, List<String> courses) {
+    var head = row(page);
+    weight(label(head, day(d), 16, purple));
+    btn(head, yes("off" + d) ? "Restore" : "Holiday", () -> toggle("off" + d));
+    var list = classes(d, courses);
+    if (list.isEmpty()) label(page, yes("off" + d) ? "Holiday" : "No classes", 14, soft);
+    long prev = 0;
+    for (String k : list) {
+      String[] f = fields(k);
+      long start = ms(d, f[1]), end = ms(d, f[2]);
+      if (prev > start) label(page, "Overlapping classes", 14, 0xffffb597);
+      if (prev > 0 && start - prev >= 1800000)
+        btn(page, "Free · " + (start - prev) / 60000 + " min   /   Study", () -> show(2));
+      prev = end;
+      String att = get("att/" + k + "/" + d);
+      int accent =
+          new int[] {0xff91dbca, 0xffc5adff, 0xfff8bf87, 0xff98c7ff}
+              [Math.floorMod(f[3].hashCode(), 4)];
+      String status =
+          (start <= now() && end > now() ? "   •   Now" : "")
+              + (att.isEmpty() ? "" : "   •   " + (att.equals("P") ? "Present" : "Absent"));
+      LinearLayout item = box(false);
+      paint(item, panel, 17);
+
+      item.setPadding(dp(12), dp(6), dp(12), dp(8));
+      var lp = new LinearLayout.LayoutParams(-1, -2);
+      lp.bottomMargin = dp(9);
+      page.addView(item, lp);
+      label(item, time(f[1]) + "  –  " + time(f[2]) + status, 14, accent)
+          .setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+      label(item, f[3] + (week && !f[4].isEmpty() ? "   ·   " + f[4] : ""), week ? 15 : 18, ink);
+      if (!week && !f[4].isEmpty()) label(item, f[4], 14, soft);
+      Runnable options =
           () ->
-              course(
-                  term() + id(),
-                  d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, Locale.US)
-                      + "|09:00|10:00|||0"));
+              new AlertDialog.Builder(this)
+                  .setTitle(f[3])
+                  .setItems(
+                      new String[] {
+                        "Mark attendance",
+                        "Edit class",
+                        "Skip this class on " + day(d),
+                        "Reminders & remove class"
+                      },
+                      (dialog, which) -> {
+                        switch (which) {
+                          case 0:
+                            mark(k, d);
+                            break;
+                          case 1:
+                            course(k, get(k));
+                            break;
+                          case 2:
+                            toggle("skip" + d + k);
+                            break;
+                          case 3:
+                            Extras.options(this, k);
+                        }
+                      })
+                  .show();
+      item.setOnClickListener(v -> options.run());
     }
+    for (String k : courses)
+      if (yes("skip" + d + k)) btn(page, "Restore " + fields(k)[3], () -> toggle("skip" + d + k));
+    btn(
+        page,
+        "+ Add class",
+        () ->
+            course(
+                term() + id(),
+                d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, Locale.US)
+                    + "|09:00|10:00|||0"));
+  }
+
+  void attendance(List<String> courses) {
     label(page, "Attendance · " + num("target", 75) + "% goal", 20, ink);
     Map<String, int[]> totals = new TreeMap<>();
-    for (String k : keys(term())) {
+    Map<String, int[]> counters = new HashMap<>();
+    for (String k : courses) {
       String name = fields(k)[3];
       int[] a = totals.computeIfAbsent(name, n -> new int[2]);
-      for (String entry : keys("att/" + k + "/")) {
-        a[1]++;
-        if (get(entry).equals("P")) a[0]++;
-      }
+      counters.put("att/" + k, a);
+    }
+    for (String entry : keys("att/" + term())) {
+      int[] a = counters.get(entry.substring(0, entry.lastIndexOf('/')));
+      if (a == null) continue;
+      a[1]++;
+      if (get(entry).equals("P")) a[0]++;
     }
     totals.forEach(
         (name, a) -> {
@@ -753,7 +954,7 @@ public class Main extends Activity {
       Runnable timer =
           new Runnable() {
             public void run() {
-              if (!countdown.isAttachedToWindow()) return;
+              if (!countdown.isAttachedToWindow() || !countdown.isShown()) return;
               long secs = (num("until", 0) - now() + 999) / 1000;
               if (secs <= 0) {
                 render();

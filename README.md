@@ -1,8 +1,8 @@
 ![Arc](docs/arc.svg)
 
-[Download the signed APK](https://github.com/chakradharreddy141-netizen/arc/releases/tag/v1.0.1) · [All releases](https://github.com/chakradharreddy141-netizen/arc/releases) · [Report an issue](https://github.com/chakradharreddy141-netizen/arc/issues)
+[Download the signed APK](https://github.com/chakradharreddy141-netizen/arc/releases/latest) · [All releases](https://github.com/chakradharreddy141-netizen/arc/releases) · [Report an issue](https://github.com/chakradharreddy141-netizen/arc/issues)
 
-**Android 9+ · Arc 1.0.1 · Personal use**
+**Android 9+ · Arc 1.0.2 · Personal use**
 Start with a class, add a deadline and choose which apps can interrupt a study session. All three work offline. Google sign-in requires separate configuration.
 
 <p align="center">
@@ -15,7 +15,7 @@ Start with a class, add a deadline and choose which apps can interrupt a study s
 
 | Screen | What you can do |
 | --- | --- |
-| Assistant | Paste a notice, review a suggested deadline, set reminders and search saved messages. Ask Arc understands local queries like “next class”, “tomorrow”, “deadlines” and “study”. |
+| Assistant | Paste a notice, review a suggested deadline, set reminders and search all saved messages. Use Older and Newer to browse six emails at a time. Ask Arc understands local queries like “next class”, “tomorrow”, “deadlines” and “study”. |
 | Schedule | Review imported classes, switch between day and week, mark holidays and cancellations, track attendance by subject and calculate how many classes you can miss or need to attend. |
 | Focus | Set daily app budgets and grace periods, choose an allowlist and start timed study. Review study minutes, completed tasks and blocked attempts over seven days. |
 
@@ -77,4 +77,4 @@ Start with Rules for policy, Alerts for scheduling, Guard for enforcement, Impor
 
 ## Verification
 
-Read [the test report](docs/TESTING.md) for checks and limitations. Live Gmail and Gemini account access, physical-device overnight alarms, manufacturer battery policies and real campus timetable accuracy remain unverified.
+Read [the performance comparison](docs/PERFORMANCE.md) and [the test report](docs/TESTING.md) for checks and limitations. Live Gmail and Gemini account access, physical-device overnight alarms, manufacturer battery policies and real campus timetable accuracy remain unverified.

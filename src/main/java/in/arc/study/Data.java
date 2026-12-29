@@ -42,9 +42,40 @@ class Data {
     return UUID.randomUUID().toString();
   }
 
+  // Limit each render or alarm calculation to one preference enumeration.
+  private static final ThreadLocal<Map<String, List<String>>> index = new ThreadLocal<>();
+
+  static void indexed(Runnable work) {
+    if (index.get() != null) {
+      work.run();
+      return;
+    }
+    Map<String, List<String>> groups = new HashMap<>();
+    for (var e : p.getAll().entrySet()) {
+      if ("".equals(e.getValue())) continue;
+      String k = e.getKey();
+      int slash = k.indexOf('/');
+      if (slash < 0) continue;
+      groups.computeIfAbsent(k.substring(0, slash + 1), x -> new ArrayList<>()).add(k);
+    }
+    index.set(groups);
+    try {
+      work.run();
+    } finally {
+      index.remove();
+    }
+  }
+
   static List<String> keys(String prefix) {
     List<String> a = new ArrayList<>();
-    for (String k : p.getAll().keySet()) if (k.startsWith(prefix) && !get(k).isEmpty()) a.add(k);
+    int end = prefix.indexOf('/');
+    var groups = index.get();
+    if (groups != null && end >= 0) {
+      for (String k : groups.getOrDefault(prefix.substring(0, end + 1), Collections.emptyList()))
+        if (k.startsWith(prefix)) a.add(k);
+    } else
+      for (var e : p.getAll().entrySet())
+        if (e.getKey().startsWith(prefix) && !"".equals(e.getValue())) a.add(e.getKey());
     Collections.sort(a);
     return a;
   }
@@ -57,23 +88,23 @@ class Data {
     return d.atTime(LocalTime.parse(t)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
   }
 
+  private static final java.time.format.DateTimeFormatter
+      CLOCK24 = java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.US),
+      CLOCK = java.time.format.DateTimeFormatter.ofPattern("h:mm a", Locale.US),
+      DAY = java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US),
+      SHORT = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM · h:mm a", Locale.US),
+      LONG = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", Locale.US);
+
   static String time(String v) {
-    return LocalTime.parse(v)
-        .format(
-            java.time.format.DateTimeFormatter.ofPattern(
-                yes("24h") ? "HH:mm" : "h:mm a", Locale.US));
+    return LocalTime.parse(v).format(yes("24h") ? CLOCK24 : CLOCK);
   }
 
   static String day(LocalDate d) {
-    return d.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US));
+    return d.format(DAY);
   }
 
   static String stamp(long t) {
-    return Instant.ofEpochMilli(t)
-        .atZone(ZoneId.systemDefault())
-        .format(
-            java.time.format.DateTimeFormatter.ofPattern(
-                yes("24h") ? "EEE d MMM · HH:mm" : "EEE d MMM · h:mm a", Locale.US));
+    return Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(yes("24h") ? LONG : SHORT);
   }
 
   static long now() {
@@ -93,12 +124,16 @@ class Data {
   }
 
   static List<String> classes(LocalDate d) {
+    return classes(d, keys(term()));
+  }
+
+  static List<String> classes(LocalDate d, List<String> courses) {
     List<String> a = new ArrayList<>();
     if (yes("off" + d)) return a;
     LocalDate start = date("begin", 0), end = date("end", 120);
     if (d.isBefore(start) || d.isAfter(end)) return a;
     String date = d.toString(), weekday = d.getDayOfWeek().name().substring(0, 3);
-    for (String k : keys(term())) {
+    for (String k : courses) {
       String value = get(k);
       if (!value.regionMatches(true, 0, weekday, 0, 3) && !value.startsWith(date + "|")) continue;
       String[] f = fields(k);

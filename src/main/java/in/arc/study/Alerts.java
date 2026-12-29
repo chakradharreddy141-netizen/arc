@@ -109,6 +109,10 @@ public class Alerts extends BroadcastReceiver {
 
   static void plan(Context c) {
     init(c);
+    indexed(() -> planIndexed(c));
+  }
+
+  private static void planIndexed(Context c) {
     Event wake = new Event(), lesson = new Event(), task = new Event(), daily = new Event();
     wake.offer(num("alarmTest", 0), "Arc test alarm", "Alarm delivery check", "test");
     wake.offer(num("snooze", 0), "Wake up", "Snoozed alarm", "snooze");

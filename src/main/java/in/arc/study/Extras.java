@@ -78,11 +78,12 @@ class Extras {
         .show();
   }
 
-  static void actions(Main a, LinearLayout card, String mail, String[] f, String due) {
+  static void actions(
+      Main a, LinearLayout card, String mail, String[] f, String due, boolean hasTasks) {
     String text = f[2] + " " + f[4];
     if (!get("attachment" + mail).isEmpty())
       a.btn(card, "Read attached notice locally", () -> Attachments.load(a, mail));
-    if (!tasks().isEmpty()
+    if (hasTasks
         && text.toLowerCase(Locale.ROOT)
             .matches(".*(extend|reschedul|deadline|due |postpon|changed).*"))
       a.btn(

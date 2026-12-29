@@ -6,10 +6,17 @@ android {
         applicationId 'in.arc.study'
         minSdk 28
         targetSdk 35
-        versionCode 101
-        versionName '1.0.1'
+        versionCode 102
+        versionName '1.0.2'
     }
-    buildTypes { debug { applicationIdSuffix '.qa' } }
+    buildTypes {
+        debug { applicationIdSuffix '.qa' }
+        benchmark {
+            initWith debug
+            applicationIdSuffix '.bench'
+            matchingFallbacks = ['debug']
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
