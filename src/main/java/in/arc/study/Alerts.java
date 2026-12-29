@@ -114,6 +114,9 @@ public class Alerts extends BroadcastReceiver {
     wake.offer(num("snooze", 0), "Wake up", "Snoozed alarm", "snooze");
     for (int i = 0; i <= 31; i++) {
       LocalDate d = today().plusDays(i);
+      if (i > 0
+          && wake.time < ms(d, "00:00") - num("offset", 120) * 60000
+          && lesson.time < ms(d, "00:00") - 180 * 60000) break;
       boolean first = true;
       for (String k : classes(d)) {
         String[] f = fields(k);
@@ -123,13 +126,16 @@ public class Alerts extends BroadcastReceiver {
           first = false;
           if (!yes("muteWake") && !yes("sleep" + d))
             wake.offer(
-                t - num("offset", 120) * 60000, "First class · " + f[3], f[1] + "   " + f[4], key);
+                t - num("offset", 120) * 60000,
+                "First class · " + f[3],
+                time(f[1]) + "   " + f[4],
+                key);
         } else if (!yes("mute" + k) && !yes("muteClass") && !yes("ack" + key))
           for (int n :
               Rules.offsets(
                   (int) num("lead" + k, num("lead", 20)),
                   (int) num("interval" + k, num("interval", 5))))
-            lesson.offer(t - n * 60000, f[3] + " in " + n + " min", f[1] + "   " + f[4], key);
+            lesson.offer(t - n * 60000, f[3] + " in " + n + " min", time(f[1]) + "   " + f[4], key);
       }
     }
     for (String k : tasks()) {
@@ -244,7 +250,7 @@ public class Alerts extends BroadcastReceiver {
           String channel = Rules.channel(yes("quiet"), yes("gradual"), minutes);
           m.notify(
               key.hashCode(),
-              base(c, channel, f[3] + " in " + minutes + " min", f[1] + "   " + f[4])
+              base(c, channel, f[3] + " in " + minutes + " min", time(f[1]) + "   " + f[4])
                   .addAction(0, "I'm going", action(c, "ack", key))
                   .build());
         }

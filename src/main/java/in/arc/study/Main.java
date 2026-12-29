@@ -19,9 +19,10 @@ import java.util.function.Consumer;
 public class Main extends Activity {
   LinearLayout page, nav;
   ScrollView scroll;
-  int tab, shift;
+  int tab, shift, previous;
   boolean week;
   String query = "";
+  int section = 0, mailCount = 6;
   Handler handler = new Handler(Looper.getMainLooper());
   static final int ink = 0xfff6f4fc,
       soft = 0xffb9b4c9,
@@ -67,9 +68,28 @@ public class Main extends Activity {
     TextView t = label(l, s, 14, purple);
     t.setGravity(Gravity.CENTER);
     t.setMinHeight(dp(48));
+    t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+    boolean primary =
+        s.startsWith("+ ")
+            || s.startsWith("Add ")
+            || s.equals("Save")
+            || s.equals("Connect Google")
+            || s.equals("Import timetable")
+            || s.equals("Remind me");
+    if (l != nav) {
+      GradientDrawable shape = new GradientDrawable();
+      shape.setCornerRadius(dp(14));
+      shape.setColor(primary ? 0xffc4aeff : 0x16c2b1ff);
+      t.setBackground(
+          new android.graphics.drawable.RippleDrawable(
+              android.content.res.ColorStateList.valueOf(0x55ffffff), shape, null));
+      if (primary) t.setTextColor(0xff231933);
+    }
     t.setOnClickListener(v -> r.run());
     if (l.getOrientation() == LinearLayout.HORIZONTAL) weight(t);
-    else t.setWidth(getResources().getDisplayMetrics().widthPixels);
+    else t.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+    var lp = (LinearLayout.LayoutParams) t.getLayoutParams();
+    lp.setMargins(dp(3), dp(4), dp(3), dp(4));
   }
 
   LinearLayout row(LinearLayout l) {
@@ -90,6 +110,17 @@ public class Main extends Activity {
     return c;
   }
 
+  void feature(LinearLayout box, int type) {
+    int[] colors =
+        type == 0
+            ? new int[] {0xff392961, 0xff27223e}
+            : type == 1 ? new int[] {0xff173e45, 0xff1a2938} : new int[] {0xff253660, 0xff20233c};
+    GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
+    shape.setCornerRadius(dp(24));
+    box.setBackground(shape);
+    box.setPadding(dp(15), dp(14), dp(15), dp(13));
+  }
+
   void say(String s) {
     Toast.makeText(this, s, Toast.LENGTH_LONG).show();
   }
@@ -108,38 +139,7 @@ public class Main extends Activity {
   }
 
   void form(String title, String[] names, String[] defaults, Consumer<String[]> save) {
-    LinearLayout l = box(false);
-    l.setPadding(dp(20), 0, dp(20), 0);
-    ScrollView sv = new ScrollView(this);
-    sv.addView(l);
-    EditText[] es = new EditText[names.length];
-    for (int i = 0; i < es.length; i++) {
-      label(l, names[i], 14, purple);
-      es[i] = new EditText(this);
-      es[i].setText(defaults[i]);
-      es[i].setTextSize(16);
-      l.addView(es[i]);
-    }
-    AlertDialog d =
-        new AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(sv)
-            .setPositiveButton("Save", null)
-            .setNegativeButton("Cancel", null)
-            .show();
-    d.getButton(-1)
-        .setOnClickListener(
-            v -> {
-              try {
-                String[] a = new String[es.length];
-                for (int j = 0; j < a.length; j++) a[j] = es[j].getText().toString().trim();
-                save.accept(a);
-                d.dismiss();
-                refresh();
-              } catch (Exception e) {
-                say("Check the fields, dates and times. Use 24-hour HH:mm.");
-              }
-            });
+    Forms.open(this, title, names, defaults, save);
   }
 
   int number(String s, int low, int high) {
@@ -149,6 +149,8 @@ public class Main extends Activity {
   }
 
   void show(int i) {
+    if (i == 3 && tab != 3) previous = tab;
+    section = 0;
     tab = i;
     render();
     scroll.scrollTo(0, 0);
@@ -178,15 +180,18 @@ public class Main extends Activity {
     ImageView logo = new ImageView(this);
     logo.setImageResource(R.drawable.arc);
     top.addView(logo, dp(42), dp(42));
-    weight(label(top, "Arc", 23, ink));
-    btn(top, "Settings", () -> show(3));
+    label(top, "Arc", 23, ink);
+    weight(label(top, "", 12, soft));
+    btn(top, "Settings", () -> show(tab == 3 ? previous : 3));
+    top.getChildAt(3).setLayoutParams(new LinearLayout.LayoutParams(dp(96), -2));
     scroll = new ScrollView(this);
     page = box(false);
     page.setPadding(dp(18), 0, dp(18), dp(20));
     scroll.addView(page);
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     nav = row(root);
-    nav.setPadding(0, dp(9), 0, dp(9));
+    nav.setBackgroundColor(0xff191822);
+    nav.setPadding(dp(8), dp(4), dp(8), dp(4));
     setContentView(root);
     if (Build.VERSION.SDK_INT >= 33 && get("asked").isEmpty()) {
       put("asked", true);
@@ -207,14 +212,29 @@ public class Main extends Activity {
       int j = i;
       btn(nav, titles[i], () -> show(j));
       TextView t = (TextView) nav.getChildAt(i);
+      t.setCompoundDrawablesWithIntrinsicBounds(
+          0, new int[] {R.drawable.inbox, R.drawable.calendar, R.drawable.focus}[i], 0, 0);
+      t.setCompoundDrawablePadding(dp(3));
+      t.setPadding(0, dp(6), 0, dp(6));
+      t.setTextSize(13);
       if (i == tab) {
         paint(t, 0xff302647, 24);
         t.setTextColor(purple);
       } else t.setTextColor(soft);
     }
-    label(page, titles[tab], 30, ink);
+    if (tab != 3)
+      label(
+          page,
+          today()
+              .format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.US))
+              .toUpperCase(Locale.US),
+          12,
+          0xff93dccc);
+    label(page, new String[] {"Your day", "Schedule", "Focus", "Settings"}[tab], 30, ink);
     if (tab != 3 && !Guard.live && (num("until", 0) > now() || !keys("limit/").isEmpty()))
       btn(page, "Blocking inactive · check accessibility", () -> show(3));
+    ((TextView) ((LinearLayout) ((LinearLayout) scroll.getParent()).getChildAt(0)).getChildAt(3))
+        .setText(tab == 3 ? "Close" : "Settings");
     if (tab == 0) assistant();
     else if (tab == 1) schedule();
     else if (tab == 2) focus();
@@ -273,21 +293,21 @@ public class Main extends Activity {
         prev = due;
       }
     }
-    var ai = row(page);
-    btn(ai, "Ask Gemini", () -> Gemini.ask(this, ""));
-    btn(
-        ai,
-        "Summarize today",
-        () ->
-            Gemini.chat(
-                this,
-                "Summarize today. Prioritize exams, changes, deadlines and conflicts. Group"
-                    + " duplicates.",
-                "",
-                true));
-    var hero = card("Up next", brief());
-    paint(hero, 0xff30264a, 20);
-    btn(hero, "Ask Arc", this::ask);
+    var hero =
+        card(
+            "Up next",
+            tasks().isEmpty() && keys(term()).isEmpty()
+                ? "Add a deadline or import your timetable to see what’s coming up."
+                : brief());
+    feature(hero, 0);
+    if (!get("credential").isEmpty()) {
+      var ai = row(hero);
+      btn(ai, "Ask Gemini", () -> Gemini.ask(this, ""));
+      btn(
+          ai,
+          "Summarize today",
+          () -> Gemini.chat(this, "Summarize today with deadlines and changes.", "", true));
+    } else btn(hero, "Ask Arc about my day", this::ask);
     var r = row(hero);
     btn(r, "+ Task or exam", () -> task("task/" + id(), "", today().plusDays(1) + " 18:00"));
     btn(
@@ -373,7 +393,7 @@ public class Main extends Activity {
                             + "|Manual|"
                             + Mail.clean(a[1]))));
     List<String> mails = keys("mail/");
-    if (!mails.isEmpty())
+    if (mails.stream().anyMatch(k -> yes("hide" + k)))
       btn(
           page,
           "Restore hidden messages",
@@ -382,20 +402,29 @@ public class Main extends Activity {
             render();
           });
     mails.sort(Comparator.comparingLong(k -> -Long.parseLong(fields(k)[0])));
+    int visible = 0;
     for (String k : mails) {
       if (!matches(get(k)) || yes("hide" + k)) continue;
+      if (++visible > mailCount) {
+        btn(
+            page,
+            "Show more messages",
+            () -> {
+              mailCount += 10;
+              render();
+            });
+        break;
+      }
       String[] f = fields(k);
-      var c =
-          card(
-              f[2],
-              f[1]
-                  + "  ·  "
-                  + stamp(Long.parseLong(f[0]))
-                  + "\n"
-                  + f[3]
-                  + "\n"
-                  + (f[4].length() > 280 ? f[4].substring(0, 280) + "…" : f[4]));
-      if (f[4].length() > 280) btn(c, "Read full saved text", () -> Extras.notice(this, k));
+      String sender = Preview.sender(f[3]);
+      var c = card(f[2], "");
+      label(
+          c,
+          (sender.isEmpty() ? "" : sender + " · ") + stamp(Long.parseLong(f[0])),
+          13,
+          0xff92d8c8);
+      label(c, Preview.body(f[4]), 15, soft);
+      c.setOnClickListener(v -> Extras.notice(this, k));
       String due =
           Mail.due(
               f[2] + " " + f[4],
@@ -404,7 +433,13 @@ public class Main extends Activity {
                   .toLocalDate());
       String tk = "task/" + k;
       Extras.actions(this, c, k, f, due);
-      if (!due.isEmpty()) label(c, "Possible deadline · " + due, 14, purple);
+      if (!due.isEmpty())
+        label(
+            c,
+            "Check deadline · "
+                + stamp(ms(LocalDate.parse(due.substring(0, 10)), due.substring(11))),
+            14,
+            purple);
       var cr = row(c);
       btn(
           cr,
@@ -483,17 +518,21 @@ public class Main extends Activity {
     }
   }
 
+  static String[] courseLabels() {
+    return new String[] {
+      "Mon–Sun or YYYY-MM-DD",
+      "Start",
+      "End",
+      "Course / section",
+      "Room",
+      "Every week 0 · Odd 1 · Even 2"
+    };
+  }
+
   void course(String k, String initial) {
     form(
         "Class",
-        new String[] {
-          "Mon–Sun or YYYY-MM-DD",
-          "Start",
-          "End",
-          "Course / section",
-          "Room",
-          "Every week 0 · Odd 1 · Even 2"
-        },
+        courseLabels(),
         initial.split("\\|", -1),
         a -> {
           if (a[3].contains("|") || a[4].contains("|")) throw new IllegalArgumentException();
@@ -527,12 +566,13 @@ public class Main extends Activity {
                 + "\n"
                 + num("offset", 120)
                 + " min before your first class");
+    feature(top, 1);
     var r = row(top);
     btn(
         r,
         yes("sleep" + today().plusDays(1)) ? "Restore tomorrow" : "Skip tomorrow",
         () -> toggle("sleep" + today().plusDays(1)));
-    btn(r, "Import file", () -> launchImport());
+    btn(r, "Import timetable", () -> launchImport());
     var controls = row(page);
     btn(
         controls,
@@ -563,12 +603,13 @@ public class Main extends Activity {
           shift += week ? 7 : 1;
           render();
         });
+    label(page, "Tap a class to edit it or mark attendance.", 13, soft);
     LocalDate first = today().plusDays(shift);
     if (week) first = first.with(DayOfWeek.MONDAY);
     for (int i = 0; i < (week ? 7 : 1); i++) {
       LocalDate d = first.plusDays(i);
       var head = row(page);
-      weight(label(head, d.getDayOfWeek().name().substring(0, 3) + "   " + d, 16, purple));
+      weight(label(head, day(d), 16, purple));
       btn(head, yes("off" + d) ? "Restore" : "Holiday", () -> toggle("off" + d));
       var list = classes(d);
       if (list.isEmpty()) label(page, yes("off" + d) ? "Holiday" : "No classes", 14, soft);
@@ -581,21 +622,61 @@ public class Main extends Activity {
           btn(page, "Free · " + (start - prev) / 60000 + " min   /   Study", () -> show(2));
         prev = end;
         String att = get("att/" + k + "/" + d);
-        var c =
-            card(
-                f[1] + " – " + f[2] + "    " + f[3],
-                f[4]
-                    + (start <= now() && end > now() ? "   ·   Now" : "")
-                    + (att.isEmpty() ? "" : "   ·   " + (att.equals("P") ? "Present" : "Absent")));
-        var rr = row(c);
-        btn(c, "Course alerts & options", () -> Extras.options(this, k));
-        btn(rr, "Attendance", () -> mark(k, d));
-        btn(rr, "Edit", () -> course(k, get(k)));
-        btn(rr, "Cancel once", () -> toggle("skip" + d + k));
+        int accent =
+            new int[] {0xff91dbca, 0xffc5adff, 0xfff8bf87, 0xff98c7ff}
+                [Math.floorMod(f[3].hashCode(), 4)];
+        String status =
+            (start <= now() && end > now() ? "   •   Now" : "")
+                + (att.isEmpty() ? "" : "   •   " + (att.equals("P") ? "Present" : "Absent"));
+        LinearLayout item = box(false);
+        paint(item, panel, 17);
+        item.setPadding(dp(12), dp(6), dp(12), dp(8));
+        var lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(9);
+        page.addView(item, lp);
+        label(item, time(f[1]) + "  –  " + time(f[2]) + status, 14, accent)
+            .setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        label(item, f[3] + (week && !f[4].isEmpty() ? "   ·   " + f[4] : ""), week ? 15 : 18, ink);
+        if (!week && !f[4].isEmpty()) label(item, f[4], 14, soft);
+        Runnable options =
+            () ->
+                new AlertDialog.Builder(this)
+                    .setTitle(f[3])
+                    .setItems(
+                        new String[] {
+                          "Mark attendance",
+                          "Edit class",
+                          "Skip this class on " + day(d),
+                          "Reminders & remove class"
+                        },
+                        (dialog, which) -> {
+                          switch (which) {
+                            case 0:
+                              mark(k, d);
+                              break;
+                            case 1:
+                              course(k, get(k));
+                              break;
+                            case 2:
+                              toggle("skip" + d + k);
+                              break;
+                            case 3:
+                              Extras.options(this, k);
+                          }
+                        })
+                    .show();
+        item.setOnClickListener(v -> options.run());
       }
       for (String k : keys(term()))
         if (yes("skip" + d + k)) btn(page, "Restore " + fields(k)[3], () -> toggle("skip" + d + k));
-      btn(page, "+ Add class", () -> course(term() + id(), d + "|09:00|10:00|||0"));
+      btn(
+          page,
+          "+ Add class",
+          () ->
+              course(
+                  term() + id(),
+                  d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, Locale.US)
+                      + "|09:00|10:00|||0"));
     }
     label(page, "Attendance · " + num("target", 75) + "% goal", 20, ink);
     Map<String, int[]> totals = new TreeMap<>();
@@ -648,7 +729,7 @@ public class Main extends Activity {
         page,
         get("routine").isEmpty()
             ? "Schedule daily study"
-            : "Daily study · " + get("routine") + " · " + num("duration", 60) + " min",
+            : "Daily study · " + time(get("routine")) + " · " + num("duration", 60) + " min",
         () ->
             form(
                 "Daily study",
@@ -666,6 +747,7 @@ public class Main extends Activity {
         card(
             active ? "Study until " + stamp(num("until", 0)) : "Study session",
             "Only allowed apps will open. Daily limits always apply.");
+    feature(c, 2);
     if (active) {
       TextView countdown = label(c, "", 26, purple);
       Runnable timer =
@@ -708,14 +790,23 @@ public class Main extends Activity {
             "Protection",
             (Guard.live
                     ? "Accessibility active"
-                    : "Accessibility disabled · apps will not be blocked")
+                    : "Blocking is off. Allow Arc to stop distracting apps.")
                 + "\n"
-                + (access() ? "Usage access active" : "Usage access needed for daily limits"));
-    btn(h, "Permissions", () -> show(3));
+                + (access()
+                    ? "Usage access active"
+                    : "Allow usage access to measure daily limits."));
+    btn(
+        h,
+        "Set up app blocking",
+        () -> {
+          previous = tab;
+          tab = 3;
+          settingsSection(3);
+        });
     var usage = Guard.usage(this);
     long total = usage.values().stream().mapToLong(Long::longValue).sum() / 60000;
-    label(page, "Daily limits   ·   " + total + "m observed", 18, ink);
-    btn(page, "+ Select apps & study whitelist", this::choose);
+    label(page, "Daily limits   ·   " + total + "m today", 18, ink);
+    btn(page, "+ Choose apps & set limits", this::choose);
     for (String key : keys("name/")) {
       String app = key.substring(5);
       long limit = num("limit/" + app, 0), used = usage.getOrDefault(app, 0L) / 60000;
@@ -784,7 +875,9 @@ public class Main extends Activity {
     form(
         name,
         new String[] {
-          "Daily minutes · 0 for no limit", "Grace minutes", "Allowed in study · 1 yes / 0 no"
+          "Daily minutes · 0 for no limit",
+          "Extra minutes after warning",
+          "Allowed in study · 1 yes / 0 no"
         },
         new String[] {
           "" + num("limit/" + app, 0), "" + num("grace/" + app, 5), yes("allow/" + app) ? "1" : "0"
@@ -820,7 +913,7 @@ public class Main extends Activity {
             LocalDate d = today().plusDays(q.contains("tomorrow") ? 1 : 0);
             for (String k : classes(d)) {
               String[] f = fields(k);
-              answer.append(f[1] + "  " + f[3] + " · " + f[4] + "\n");
+              answer.append(time(f[1]) + "  " + f[3] + " · " + f[4] + "\n");
             }
             if (d.equals(today())) answer.append(Mail.digest());
           } else {
@@ -834,7 +927,8 @@ public class Main extends Activity {
             for (String k : keys("mail/"))
               if (get(k).toLowerCase(Locale.ROOT).contains(q)) {
                 String[] f = fields(k);
-                answer.append(f[2] + " · " + f[3] + "\n" + f[4] + "\n\n");
+                answer.append(
+                    f[2] + " · " + Preview.sender(f[3]) + "\n" + Preview.body(f[4]) + "\n\n");
               }
           }
           new AlertDialog.Builder(this)
@@ -845,152 +939,233 @@ public class Main extends Activity {
         });
   }
 
+  void settingsSection(int i) {
+    section = i;
+    render();
+    scroll.scrollTo(0, 0);
+  }
+
+  @Override
+  public void onBackPressed() {
+    if (tab == 3 && section != 0) settingsSection(0);
+    else if (tab == 3) show(previous);
+    else if (tab != 0) show(0);
+    else super.onBackPressed();
+  }
+
   void settings() {
+    String[] topics = {
+      "", "Clock & reminders", "Semester & attendance", "Study protection", "Inbox & Gemini"
+    };
+    if (section == 0) {
+      String[] hints = {
+        "",
+        "Choose AM/PM or 24-hour time. Set alarms, class alerts and daily summaries.",
+        "Set term dates, skip holidays and view past courses.",
+        "Let Arc measure app time and block distractions while you study.",
+        "Manage your saved mail and optional AI features."
+      };
+      for (int i = 1; i <= 4; i++) {
+        int index = i;
+        var item = card(topics[i], hints[i]);
+        ((TextView) item.getChildAt(0)).setText(topics[i] + "    ›");
+        ((TextView) item.getChildAt(0)).setTextColor(purple);
+        item.setOnClickListener(v -> settingsSection(index));
+      }
+      return;
+    }
+    btn(page, "‹  All settings", () -> settingsSection(0));
+    label(page, topics[section], 22, ink);
+    if (section == 1) {
+      var clock =
+          card("Time format", yes("24h") ? "24-hour clock · 14:30" : "12-hour clock · 2:30 PM");
+      btn(clock, yes("24h") ? "Use AM / PM" : "Use 24-hour time", () -> toggle("24h"));
+      var c =
+          card(
+              "Alarm permissions",
+              "Allow notifications so you can hear reminders. Allow alarms to wake you on time,"
+                  + " even when the screen is locked.");
+      btn(
+          c,
+          "Notification sounds & priority",
+          () ->
+              launch(
+                  new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                      .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
+      if (Build.VERSION.SDK_INT >= 31)
+        btn(
+            c,
+            Alerts.exact(this) ? "Exact alarms enabled" : "Enable exact alarms",
+            () ->
+                launch(
+                    new Intent(
+                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:" + getPackageName()))));
+      if (Build.VERSION.SDK_INT >= 34)
+        btn(
+            c,
+            "Full-screen alarm access",
+            () ->
+                launch(
+                    new Intent(
+                        Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                        Uri.parse("package:" + getPackageName()))));
+      var a =
+          card(
+              "Before class",
+              "The first class sets your wake-up alarm. Later classes get a reminder "
+                  + num("lead", 20)
+                  + " minutes before, repeated every "
+                  + num("interval", 5)
+                  + " min");
+      btn(
+          a,
+          "Change reminders & daily summaries",
+          () ->
+              form(
+                  "Timing",
+                  new String[] {
+                    "Wake me up this many minutes before class",
+                    "First reminder · minutes before class",
+                    "Repeat every (min)",
+                    "Morning digest",
+                    "Evening digest"
+                  },
+                  new String[] {
+                    "" + num("offset", 120),
+                    "" + num("lead", 20),
+                    "" + num("interval", 5),
+                    get("am").isEmpty() ? "07:00" : get("am"),
+                    get("pm").isEmpty() ? "21:00" : get("pm")
+                  },
+                  x -> {
+                    int o = number(x[0], 0, 720),
+                        l = number(x[1], 1, 180),
+                        s = number(x[2], 1, 180);
+                    LocalTime.parse(x[3]);
+                    LocalTime.parse(x[4]);
+                    put("offset", o);
+                    put("lead", l);
+                    put("interval", s);
+                    put("am", x[3]);
+                    put("pm", x[4]);
+                  }));
+      btn(a, yes("muteWake") ? "Enable wake-up" : "Disable wake-up", () -> toggle("muteWake"));
+      btn(
+          a,
+          yes("muteClass") ? "Enable class alerts" : "Disable class alerts",
+          () -> toggle("muteClass"));
+      btn(a, yes("quiet") ? "Use high priority" : "Use quiet class alerts", () -> toggle("quiet"));
+      btn(
+          a,
+          "Test alarm in 15 seconds",
+          () -> {
+            put("alarmTest", now() + 15000);
+            refresh();
+          });
+      btn(
+          a,
+          yes("gradual")
+              ? "Use the same priority each time"
+              : "Make alerts stronger as class approaches",
+          () -> toggle("gradual"));
+      btn(
+          page,
+          "Wake-up snooze",
+          () ->
+              form(
+                  "Snooze",
+                  new String[] {"Minutes", "Maximum repeats"},
+                  new String[] {"" + num("snoozeLength", 5), "" + num("maxSnooze", 3)},
+                  v -> {
+                    int length = number(v[0], 1, 60), count = number(v[1], 0, 20);
+                    put("snoozeLength", length);
+                    put("maxSnooze", count);
+                  }));
+      return;
+    }
+    if (section == 2) {
+      var s = card("Semester", day(date("begin", 0)) + " – " + day(date("end", 120)));
+      btn(s, "View past semesters", () -> Extras.history(this));
+      btn(
+          s,
+          "Dates and attendance goal",
+          () ->
+              form(
+                  "Semester",
+                  new String[] {"Start · YYYY-MM-DD", "End · YYYY-MM-DD", "Attendance %"},
+                  new String[] {
+                    "" + date("begin", 0), "" + date("end", 120), "" + num("target", 75)
+                  },
+                  x -> {
+                    if (LocalDate.parse(x[1]).isBefore(LocalDate.parse(x[0])))
+                      throw new IllegalArgumentException();
+                    put("target", number(x[2], 1, 100));
+                    put("begin", x[0]);
+                    put("end", x[1]);
+                  }));
+      btn(
+          s,
+          "Add holidays",
+          () ->
+              form(
+                  "Holiday calendar",
+                  new String[] {"Dates · YYYY-MM-DD separated by commas"},
+                  new String[] {""},
+                  x -> {
+                    String[] dates = x[0].split(",");
+                    for (String d : dates) LocalDate.parse(d.trim());
+                    for (String d : dates) put("off" + d.trim(), true);
+                  }));
+      btn(
+          s,
+          "Start fresh semester",
+          () ->
+              confirm(
+                  "Archive the current classes and attendance locally? Tasks and focus rules"
+                      + " remain.",
+                  () -> {
+                    put("archive/" + id(), get("term") + "|" + get("begin") + "|" + get("end"));
+                    put("term", id());
+                    put("begin", today());
+                    put("end", today().plusDays(120));
+                  }));
+      return;
+    }
+    if (section == 3) {
+      var usage =
+          card(
+              "Track app time",
+              "Turn on Usage access for Arc so it knows when you hit a daily limit.");
+      btn(
+          usage,
+          access() ? "Usage access is on" : "Allow usage access",
+          () -> launch(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));
+      var block =
+          card(
+              "Block distractions",
+              "Open Accessibility, choose Arc focus protection and switch it on. Arc checks which"
+                  + " app is open without reading your screen.");
+      btn(
+          block,
+          Guard.live ? "Protection is on" : "Open Accessibility",
+          () -> launch(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+      return;
+    }
     var cloud =
         card(
-            "Gemini",
+            "Gemini · optional",
             get("credential").isEmpty()
-                ? "Optional · currently local only"
-                : "Key stored on device · " + Gemini.model());
-    btn(cloud, "Configure Gemini", () -> Gemini.setup(this));
-    btn(cloud, "Browse archived semesters", () -> Extras.history(this));
-    btn(
-        cloud,
-        yes("gradual") ? "Use fixed priority" : "Increase priority as class approaches",
-        () -> toggle("gradual"));
-    var c =
-        card(
-            "Device access",
-            "Arc needs notifications and exact alarms for wake-ups. Focus protection uses"
-                + " foreground app names only.");
-    btn(
-        c,
-        "Notification sounds & priority",
-        () ->
-            launch(
-                new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
-    if (Build.VERSION.SDK_INT >= 31)
-      btn(
-          c,
-          Alerts.exact(this) ? "Exact alarms enabled" : "Enable exact alarms",
-          () ->
-              launch(
-                  new Intent(
-                      Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                      Uri.parse("package:" + getPackageName()))));
-    if (Build.VERSION.SDK_INT >= 34)
-      btn(
-          c,
-          "Full-screen alarm access",
-          () ->
-              launch(
-                  new Intent(
-                      Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                      Uri.parse("package:" + getPackageName()))));
-    btn(c, "Usage access", () -> launch(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));
-    btn(
-        c,
-        "Accessibility · Arc focus protection",
-        () -> launch(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-    var a =
-        card(
-            "Automation",
-            "First class excluded · "
-                + num("lead", 20)
-                + " min lead · every "
-                + num("interval", 5)
-                + " min");
-    btn(
-        a,
-        "Edit timing",
-        () ->
-            form(
-                "Timing",
-                new String[] {
-                  "Wake lead in minutes",
-                  "Class lead in minutes",
-                  "Repeat every (min)",
-                  "Morning digest",
-                  "Evening digest"
-                },
-                new String[] {
-                  "" + num("offset", 120),
-                  "" + num("lead", 20),
-                  "" + num("interval", 5),
-                  get("am").isEmpty() ? "07:00" : get("am"),
-                  get("pm").isEmpty() ? "21:00" : get("pm")
-                },
-                x -> {
-                  int o = number(x[0], 0, 720), l = number(x[1], 1, 180), s = number(x[2], 1, 180);
-                  LocalTime.parse(x[3]);
-                  LocalTime.parse(x[4]);
-                  put("offset", o);
-                  put("lead", l);
-                  put("interval", s);
-                  put("am", x[3]);
-                  put("pm", x[4]);
-                }));
-    btn(a, yes("muteWake") ? "Enable wake-up" : "Disable wake-up", () -> toggle("muteWake"));
-    btn(
-        a,
-        yes("muteClass") ? "Enable class alerts" : "Disable class alerts",
-        () -> toggle("muteClass"));
-    btn(a, yes("quiet") ? "Use high priority" : "Use quiet class alerts", () -> toggle("quiet"));
-    btn(
-        a,
-        "Test alarm in 15 seconds",
-        () -> {
-          put("alarmTest", now() + 15000);
-          refresh();
-        });
-    var s = card("Semester", date("begin", 0) + "  –  " + date("end", 120));
-    btn(
-        s,
-        "Dates and attendance goal",
-        () ->
-            form(
-                "Semester",
-                new String[] {"Start · YYYY-MM-DD", "End · YYYY-MM-DD", "Attendance %"},
-                new String[] {"" + date("begin", 0), "" + date("end", 120), "" + num("target", 75)},
-                x -> {
-                  if (LocalDate.parse(x[1]).isBefore(LocalDate.parse(x[0])))
-                    throw new IllegalArgumentException();
-                  put("target", number(x[2], 1, 100));
-                  put("begin", x[0]);
-                  put("end", x[1]);
-                }));
-    btn(
-        s,
-        "Add holidays",
-        () ->
-            form(
-                "Holiday calendar",
-                new String[] {"Dates · YYYY-MM-DD separated by commas"},
-                new String[] {""},
-                x -> {
-                  String[] dates = x[0].split(",");
-                  for (String d : dates) LocalDate.parse(d.trim());
-                  for (String d : dates) put("off" + d.trim(), true);
-                }));
-    btn(
-        s,
-        "Start fresh semester",
-        () ->
-            confirm(
-                "Archive the current classes and attendance locally? Tasks and focus rules remain.",
-                () -> {
-                  put("archive/" + id(), get("term") + "|" + get("begin") + "|" + get("end"));
-                  put("term", id());
-                  put("begin", today());
-                  put("end", today().plusDays(120));
-                }));
+                ? "Your inbox and timetable work without a key. Add one for AI summaries and"
+                    + " follow-up questions."
+                : "Your key is saved on this phone. Review each message before sending.");
+    btn(cloud, "Set up Gemini", () -> Gemini.setup(this));
     btn(
         page,
-        "Inbox retention",
+        "How long to keep mail on this phone",
         () ->
             form(
-                "Local mail cache",
+                "Saved messages",
                 new String[] {"Days to retain synced email (7–365)"},
                 new String[] {"" + num("retain", 30)},
                 value -> put("retain", number(value[0], 7, 365))));
@@ -1011,19 +1186,6 @@ public class Main extends Activity {
                         put("attachment" + k, "");
                       }
                   }));
-    btn(
-        page,
-        "Wake-up snooze",
-        () ->
-            form(
-                "Snooze",
-                new String[] {"Minutes", "Maximum repeats"},
-                new String[] {"" + num("snoozeLength", 5), "" + num("maxSnooze", 3)},
-                v -> {
-                  int length = number(v[0], 1, 60), count = number(v[1], 0, 20);
-                  put("snoozeLength", length);
-                  put("maxSnooze", count);
-                }));
     btn(page, "Back to Assistant", () -> show(0));
   }
 }

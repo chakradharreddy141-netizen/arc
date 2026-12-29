@@ -1,8 +1,8 @@
 ![Arc](docs/arc.svg)
 
-[Download the signed APK](https://github.com/chakradharreddy141-netizen/arc/releases/tag/v1.0.0) · [All releases](https://github.com/chakradharreddy141-netizen/arc/releases) · [Report an issue](https://github.com/chakradharreddy141-netizen/arc/issues)
+[Download the signed APK](https://github.com/chakradharreddy141-netizen/arc/releases/tag/v1.0.1) · [All releases](https://github.com/chakradharreddy141-netizen/arc/releases) · [Report an issue](https://github.com/chakradharreddy141-netizen/arc/issues)
 
-**Android 9+ · Arc 1.0 · Personal use**
+**Android 9+ · Arc 1.0.1 · Personal use**
 Start with a class, add a deadline and choose which apps can interrupt a study session. All three work offline. Google sign-in requires separate configuration.
 
 <p align="center">
@@ -24,7 +24,7 @@ Choose the combined home-screen widget or dedicated class, deadline and focus wi
 ## First five minutes
 
 1. Install the APK from Releases. Allow notifications. In Arc Settings, check exact alarms, full-screen alarm access and sound settings. Run the 15-second test with your phone locked. Keep a backup alarm until you have verified overnight delivery on your device.
-2. Set semester dates and an attendance goal. Add a class in Schedule. Enter Mon for recurring Mondays or a full date for a one-off class.
+2. Set semester dates and an attendance goal. Add a class in Schedule. Pick a weekday or a single date. Tap the start and end times to use the clock. Switch to 24-hour time in Settings if you prefer.
 3. Wake-up defaults to two hours before the first class. For an 11 AM lecture after another class, alerts default to 10:40, 10:45, 10:50 and 10:55. “I'm going” stops that sequence. Days without classes have no automatic wake-up.
 4. Add an exam or paste a notice such as “Due tomorrow at 11:59 pm”. Verify the suggested time before tapping Remind me. Ambiguous dates need manual entry.
 5. Enable Usage access for daily budgets and Arc focus protection in Accessibility for blocking. Select apps, set limits and allow essential study tools. Zero daily minutes means unlimited. Try a short custom session first.
@@ -39,7 +39,7 @@ Mon|11:00|11:50|Digital Design|F201|0
 Wed|14:00|16:00|Physics Lab|Lab 2|1
 ~~~
 
-The last field selects every week (0), odd weeks (1) or even weeks (2), counted from the week containing semester start. Check the editable rows before saving. Import appends classes. Dense grids may need manual reconstruction. Browse past classes and attendance in Settings after semester rollover. Arc can detect some grids with weekday headers and compact time ranges such as 09:00-10:00. Gemini can propose rows from extracted text if you choose to share it.
+The last field selects every week (0), odd weeks (1) or even weeks (2), counted from the week containing semester start. Review the detected classes and correct any mistakes before saving. Uncheck unwanted classes. Arc can read split AM/PM ranges in weekday grids. Dense or unusual layouts may need manual entry. Browse past classes and attendance in Settings after semester rollover. Arc can detect some grids with weekday headers and compact time ranges such as 09:00-10:00. Gemini can propose rows from extracted text if you choose to share it.
 
 ## Independent blocking rules
 
@@ -77,4 +77,4 @@ Start with Rules for policy, Alerts for scheduling, Guard for enforcement, Impor
 
 ## Verification
 
-Read [the v1.0 test report](docs/TESTING.md) for checks and limitations. Live Gmail and Gemini account access, physical-device overnight alarms, manufacturer battery policies and real campus timetable accuracy remain unverified.
+Read [the test report](docs/TESTING.md) for checks and limitations. Live Gmail and Gemini account access, physical-device overnight alarms, manufacturer battery policies and real campus timetable accuracy remain unverified.

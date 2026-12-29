@@ -16,7 +16,7 @@ class Extras {
     String[] f = fields(k);
     new AlertDialog.Builder(a)
         .setTitle(f[2])
-        .setMessage(f[3] + "\n\n" + f[4])
+        .setMessage(Preview.sender(f[3]) + "\n\n" + f[4])
         .setPositiveButton("Close", null)
         .show();
   }
@@ -115,7 +115,7 @@ class Extras {
               for (String k : classes(day)) {
                 String[] v = fields(k);
                 ks.add(day + k);
-                labels.add(day + " " + v[1] + " " + v[3]);
+                labels.add(day + " " + time(v[1]) + " " + v[3]);
               }
             }
             labels.add("Add an event");

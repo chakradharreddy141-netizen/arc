@@ -57,10 +57,23 @@ class Data {
     return d.atTime(LocalTime.parse(t)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
   }
 
+  static String time(String v) {
+    return LocalTime.parse(v)
+        .format(
+            java.time.format.DateTimeFormatter.ofPattern(
+                yes("24h") ? "HH:mm" : "h:mm a", Locale.US));
+  }
+
+  static String day(LocalDate d) {
+    return d.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US));
+  }
+
   static String stamp(long t) {
     return Instant.ofEpochMilli(t)
         .atZone(ZoneId.systemDefault())
-        .format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM · HH:mm"));
+        .format(
+            java.time.format.DateTimeFormatter.ofPattern(
+                yes("24h") ? "EEE d MMM · HH:mm" : "EEE d MMM · h:mm a", Locale.US));
   }
 
   static long now() {
@@ -82,16 +95,18 @@ class Data {
   static List<String> classes(LocalDate d) {
     List<String> a = new ArrayList<>();
     if (yes("off" + d)) return a;
+    LocalDate start = date("begin", 0), end = date("end", 120);
+    if (d.isBefore(start) || d.isAfter(end)) return a;
+    String date = d.toString(), weekday = d.getDayOfWeek().name().substring(0, 3);
     for (String k : keys(term())) {
+      String value = get(k);
+      if (!value.regionMatches(true, 0, weekday, 0, 3) && !value.startsWith(date + "|")) continue;
       String[] f = fields(k);
-      if (!d.isBefore(date("begin", 0))
-          && !d.isAfter(date("end", 120))
-          && !yes("skip" + d + k)
-          && (f[0].equals(d.toString())
-              || Rules.occurs(d, date("begin", 0), date("end", 120), f[0], Integer.parseInt(f[5]))))
+      if (!yes("skip" + d + k)
+          && (f[0].equals(date) || Rules.occurs(d, start, end, f[0], Integer.parseInt(f[5]))))
         a.add(k);
     }
-    a.sort(Comparator.comparing(k -> fields(k)[1]));
+    a.sort(Comparator.comparing(k -> get(k).substring(get(k).indexOf("|") + 1)));
     return a;
   }
 

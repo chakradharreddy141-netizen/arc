@@ -110,7 +110,7 @@ class Mail {
       for (int z = 0; z < headers.length(); z++) {
         JSONObject h = headers.getJSONObject(z);
         if (h.getString("name").equalsIgnoreCase("subject")) subject = clean(h.getString("value"));
-        else from = clean(h.getString("value"));
+        else if (h.getString("name").equalsIgnoreCase("from")) from = clean(h.getString("value"));
       }
       StringBuilder file = new StringBuilder();
       String snippet = Attachments.body(obj.getJSONObject("payload"), file);

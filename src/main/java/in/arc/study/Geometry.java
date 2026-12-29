@@ -22,6 +22,8 @@ class Geometry {
         days.add(c);
       if (c.s.matches("\\d{1,2}:\\d{2}[-–]\\d{1,2}:\\d{2}")) times.add(c);
     }
+    String split = Grid.rangeGrid(cells, days);
+    if (!split.isEmpty()) return split;
     if (days.size() < 2 || times.isEmpty() || days.size() > 7 || times.size() > 30) return "";
     boolean columns =
         Math.abs(days.get(0).x - days.get(1).x) > Math.abs(days.get(0).y - days.get(1).y);

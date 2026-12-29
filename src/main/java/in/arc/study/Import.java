@@ -30,7 +30,11 @@ class Import {
         || !LocalTime.parse(f[2]).isAfter(LocalTime.parse(f[1])))
       throw new IllegalArgumentException();
     if (!f[0].matches("(?i)mon|tue|wed|thu|fri|sat|sun")) LocalDate.parse(f[0]);
-    return s.trim();
+    if (f[0].length() == 3)
+      f[0] =
+          f[0].substring(0, 1).toUpperCase(Locale.ROOT)
+              + f[0].substring(1).toLowerCase(Locale.ROOT);
+    return String.join("|", f);
   }
 
   static String ocr(Bitmap b, TextRecognizer r) throws Exception {
@@ -49,7 +53,13 @@ class Import {
   }
 
   static void read(Main a, Uri uri) {
-    a.say("Reading timetable locally…");
+    AlertDialog progress =
+        new AlertDialog.Builder(a)
+            .setTitle("Finding your classes")
+            .setMessage("Reading days, times and rooms on your phone…")
+            .setView(new ProgressBar(a))
+            .setNegativeButton("Cancel", null)
+            .show();
     new Thread(
             () -> {
               try (var r =
@@ -121,45 +131,27 @@ class Import {
                           + "|"
                           + (m.group(6) == null ? "0" : m.group(6))
                           + "\n");
-                a.runOnUiThread(() -> review(a, rows.toString(), text.toString()));
+                a.runOnUiThread(
+                    () -> {
+                      if (progress.isShowing() && !a.isDestroyed()) {
+                        progress.dismiss();
+                        review(a, rows.toString(), text.toString());
+                      }
+                    });
               } catch (Exception e) {
-                a.runOnUiThread(() -> a.say("Unable to read file. Try PNG or plain text."));
+                a.runOnUiThread(
+                    () -> {
+                      if (progress.isShowing() && !a.isDestroyed()) {
+                        progress.dismiss();
+                        a.say("Couldn’t read this file. Try a clear screenshot.");
+                      }
+                    });
               }
             })
         .start();
   }
 
   static void review(Main a, String draft, String source) {
-    new AlertDialog.Builder(a)
-        .setTitle("Import timetable")
-        .setMessage("Review up to 12 PDF pages. Check every class before saving.")
-        .setPositiveButton("Local review", (dlg, w) -> edit(a, draft, source))
-        .setNeutralButton(
-            "Gemini review",
-            (dlg, w) ->
-                Gemini.preview(
-                    a,
-                    "Extract timetable rows only. Format Mon|09:00|10:00|Course|Room|0. Leave room"
-                        + " blank if unknown. Use 0 weekly, 1 odd, 2 even. Do not guess.\\n"
-                        + source,
-                    r -> edit(a, r.replace("```", "").trim(), source)))
-        .show();
-  }
-
-  static void edit(Main a, String draft, String source) {
-    a.form(
-        "Review classes",
-        new String[] {
-          "One row per class\nMon|09:00|10:00|Math|F101|0", "Extracted source · reference only"
-        },
-        new String[] {draft, source},
-        x -> {
-          String[] lines = x[0].split("\\n");
-          for (String line : lines) validate(line);
-          Set<String> existing = new HashSet<>();
-          for (String key : keys(term())) existing.add(get(key));
-          if (lines.length > 500) throw new IllegalArgumentException();
-          for (String line : lines) if (existing.add(line.trim())) put(term() + id(), line.trim());
-        });
+    if (!a.isDestroyed()) Review.open(a, draft, source);
   }
 }
