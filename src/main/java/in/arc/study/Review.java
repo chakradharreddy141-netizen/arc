@@ -79,7 +79,7 @@ class Review {
                 break;
               }
             a.refresh();
-            a.scroll.scrollTo(0, 0);
+            a.topOfPage();
             a.say(count + " classes added. Check your next alarm.");
           });
     else

@@ -18,16 +18,18 @@ import java.util.function.Consumer;
 
 public class Main extends Activity {
   LinearLayout page, nav;
-  ScrollView scroll;
-  final ScrollView[] panes = new ScrollView[3];
+  ViewGroup scroll;
+  final LinearLayout[] pages = new LinearLayout[4];
+  ListView timetable;
+  final ViewGroup[] panes = new ViewGroup[4];
   int tab, shift, previous;
   boolean week;
   String query = "";
   int section = 0, mailOffset;
   String lastSearch = "";
 
-  final LinearLayout[] tabs = new LinearLayout[2];
-  final long[] built = new long[2];
+  final LinearLayout[] tabs = new LinearLayout[3];
+  final long[] built = new long[3];
   final SharedPreferences.OnSharedPreferenceChangeListener invalidate =
       (prefs, key) -> {
         this.revision++;
@@ -129,13 +131,17 @@ public class Main extends Activity {
   }
 
   LinearLayout card(String title, String body) {
+    return card(page, title, body);
+  }
+
+  LinearLayout card(LinearLayout parent, String title, String body) {
     LinearLayout c = box(false);
     paint(c, panel, 19);
 
     c.setPadding(dp(12), dp(9), dp(12), dp(9));
     var lp = new LinearLayout.LayoutParams(-1, -2);
     lp.bottomMargin = dp(12);
-    page.addView(c, lp);
+    parent.addView(c, lp);
     label(c, title, 18, ink);
     if (!body.isEmpty()) label(c, body, 14, soft);
     return c;
@@ -179,6 +185,28 @@ public class Main extends Activity {
     return n;
   }
 
+  // Keep display lists available when a tab leaves the viewport. The host
+  // clips the translated pane and Android hit testing follows its transform.
+  static void present(ViewGroup pane, boolean active) {
+    if (!active) pane.clearFocus();
+    pane.setImportantForAccessibility(
+        active
+            ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    pane.setDescendantFocusability(
+        active ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+    pane.setFocusable(active);
+    pane.setTranslationX(active ? 0 : pane.getWidth());
+  }
+
+  void topOfPage() {
+    if (scroll == timetable) {
+      if (timetable.getFirstVisiblePosition() != 0
+          || timetable.getChildCount() > 0 && timetable.getChildAt(0).getTop() != 0)
+        timetable.setSelection(0);
+    } else scroll.scrollTo(0, 0);
+  }
+
   void show(int i) {
     if (i == 3 && tab != 3) previous = tab;
     section = 0;
@@ -186,7 +214,7 @@ public class Main extends Activity {
     returningToTop = true;
     drawTab(true);
     returningToTop = false;
-    scroll.scrollTo(0, 0);
+    topOfPage();
   }
 
   void refresh() {
@@ -223,12 +251,28 @@ public class Main extends Activity {
     FrameLayout host = new FrameLayout(this);
     root.addView(host, new LinearLayout.LayoutParams(-1, 0, 1));
     for (int i = 0; i < panes.length; i++) {
-      ScrollView pane = new ScrollView(this);
-      pane.setVerticalFadingEdgeEnabled(false);
-      pane.setVisibility(View.INVISIBLE);
       LinearLayout content = box(false);
-      content.setPadding(dp(18), 0, dp(18), dp(20));
-      pane.addView(content);
+      pages[i] = content;
+      content.setPadding(dp(18), 0, dp(18), i == 1 ? 0 : dp(20));
+      ViewGroup pane;
+      if (i == 1) {
+        timetable = new ListView(this);
+        timetable.setDivider(null);
+        timetable.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        timetable.setItemsCanFocus(true);
+        timetable.setSmoothScrollbarEnabled(false);
+        pane = timetable;
+      } else {
+        ScrollView single = new ScrollView(this);
+        single.addView(content);
+        pane = single;
+      }
+      pane.setVerticalFadingEdgeEnabled(false);
+      present(pane, false);
+      pane.addOnLayoutChangeListener(
+          (v, l, t, r, bottom, ol, ot, or, ob) -> {
+            if (v != scroll) v.setTranslationX(r - l);
+          });
       host.addView(pane);
       panes[i] = pane;
     }
@@ -269,15 +313,17 @@ public class Main extends Activity {
     }
 
     boolean reuse =
-        navigate && tab < 2 && tabs[tab] != null && built[tab] == minute && num("until", 0) == 0;
-    // Keep measured content attached for a fast return. Focus and Settings
-    // share a pane and always rebuild to refresh permissions and timers.
-    ScrollView target = panes[Math.min(tab, 2)];
+        navigate
+            && tab < 3
+            && tabs[tab] != null
+            && built[tab] == minute
+            && (tab != 2 || now() < focusDeadline);
+    ViewGroup target = panes[tab];
     if (scroll != target) {
-      if (scroll != null) scroll.setVisibility(View.INVISIBLE);
+      if (scroll != null) present(scroll, false);
       scroll = target;
-      scroll.setVisibility(View.VISIBLE);
-      page = (LinearLayout) scroll.getChildAt(0);
+      present(scroll, true);
+      page = pages[tab];
     }
     if (!reuse) page.removeAllViews();
     String menu = tab == 3 ? "Close" : "Settings";
@@ -293,22 +339,25 @@ public class Main extends Activity {
         t.setCompoundDrawablePadding(dp(3));
         t.setPadding(0, dp(6), 0, dp(6));
         t.setTextSize(13);
+        GradientDrawable pill = new GradientDrawable();
+        pill.setCornerRadius(dp(24));
+        pill.setColor(
+            new android.content.res.ColorStateList(
+                new int[][] {{android.R.attr.state_selected}, {}},
+                new int[] {0xff302647, 0x00000000}));
+        t.setBackground(pill);
+        t.setTextColor(
+            new android.content.res.ColorStateList(
+                new int[][] {{android.R.attr.state_selected}, {}}, new int[] {purple, soft}));
       }
-      TextView t = (TextView) nav.getChildAt(i);
-      if (t.getTag() != null && t.isSelected() == (i == tab)) continue;
-      t.setTag(Boolean.TRUE);
-      t.setSelected(i == tab);
-      if (i == tab) {
-        paint(t, 0xff302647, 24);
-        t.setTextColor(purple);
-      } else {
-        t.setBackground(null);
-        t.setTextColor(soft);
-      }
+      nav.getChildAt(i).setSelected(i == tab);
     }
-    if (reuse) return;
+    if (reuse) {
+      if (tab == 2 && ticker != null) ticker.run();
+      return;
+    }
     indexed(this::content);
-    if (tab < 2 && !reading) {
+    if (tab < 3 && !reading) {
       tabs[tab] = page;
       built[tab] = minute;
     }
@@ -793,15 +842,69 @@ public class Main extends Activity {
           shift += week ? 7 : 1;
           drawTab(false);
         });
+    // These controls replace their own views immediately. Use a pressed
+    // color instead of starting a ripple that outlives its target.
+    for (int i = 0; i < controls.getChildCount(); i++) {
+      GradientDrawable button = new GradientDrawable();
+      button.setCornerRadius(dp(14));
+      button.setColor(
+          new android.content.res.ColorStateList(
+              new int[][] {{android.R.attr.state_pressed}, {}},
+              new int[] {0x55c2b1ff, 0x16c2b1ff}));
+      controls.getChildAt(i).setBackground(button);
+    }
     label(page, "Tap a class to edit it or mark attendance.", 13, soft);
     LocalDate first = today().plusDays(shift);
     if (week) first = first.with(DayOfWeek.MONDAY);
     List<String> courses = keys(term());
-    for (int n = 0; n < (week ? 7 : 1); n++) renderDay(first.plusDays(n), courses);
-    attendance(courses);
+    // The adapter retains only the header, at most seven days and the summary.
+    LocalDate start = first;
+    int days = week ? 7 : 1;
+    LinearLayout[] sections = new LinearLayout[days + 2];
+    sections[0] = page;
+    int old = timetable.getFirstVisiblePosition();
+    int y = timetable.getChildCount() > 0 ? timetable.getChildAt(0).getTop() : 0;
+    timetable.setAdapter(
+        new BaseAdapter() {
+          public int getCount() {
+            return sections.length;
+          }
+
+          public Object getItem(int position) {
+            return position;
+          }
+
+          public long getItemId(int position) {
+            return position;
+          }
+
+          public boolean areAllItemsEnabled() {
+            return false;
+          }
+
+          public boolean isEnabled(int position) {
+            return false;
+          }
+
+          public int getItemViewType(int position) {
+            return IGNORE_ITEM_VIEW_TYPE;
+          }
+
+          public View getView(int position, View convertView, ViewGroup parent) {
+            if (sections[position] == null) {
+              LinearLayout group = box(false);
+              group.setPadding(dp(18), 0, dp(18), position > days ? dp(20) : 0);
+              if (position > days) attendance(group, courses);
+              else renderDay(group, start.plusDays(position - 1), courses);
+              sections[position] = group;
+            }
+            return sections[position];
+          }
+        });
+    if (!returningToTop && old < sections.length) timetable.setSelectionFromTop(old, y);
   }
 
-  void renderDay(LocalDate d, List<String> courses) {
+  void renderDay(LinearLayout page, LocalDate d, List<String> courses) {
     var head = row(page);
     weight(label(head, day(d), 16, purple));
     btn(head, yes("off" + d) ? "Restore" : "Holiday", () -> toggle("off" + d));
@@ -874,7 +977,7 @@ public class Main extends Activity {
                     + "|09:00|10:00|||0"));
   }
 
-  void attendance(List<String> courses) {
+  void attendance(LinearLayout page, List<String> courses) {
     label(page, "Attendance · " + num("target", 75) + "% goal", 20, ink);
     Map<String, int[]> totals = new TreeMap<>();
     Map<String, int[]> counters = new HashMap<>();
@@ -893,6 +996,7 @@ public class Main extends Activity {
         (name, a) -> {
           int n = Rules.attendance(a[0], a[1], (int) num("target", 75));
           card(
+              page,
               name,
               a[0]
                   + " / "
@@ -924,7 +1028,12 @@ public class Main extends Activity {
     refresh();
   }
 
+  long focusDeadline;
+  Runnable ticker;
+
   void focus() {
+    ticker = null;
+    focusDeadline = now() + 30000;
     if (num("until", 0) > 0 && num("until", 0) <= now()) finishStudy();
     btn(
         page,
@@ -951,10 +1060,12 @@ public class Main extends Activity {
     feature(c, 2);
     if (active) {
       TextView countdown = label(c, "", 26, purple);
-      Runnable timer =
+      focusDeadline = Math.min(focusDeadline, num("until", 0));
+      ticker =
           new Runnable() {
             public void run() {
-              if (!countdown.isAttachedToWindow() || !countdown.isShown()) return;
+              countdown.removeCallbacks(this);
+              if (tab != 2 || ticker != this || !countdown.isAttachedToWindow()) return;
               long secs = (num("until", 0) - now() + 999) / 1000;
               if (secs <= 0) {
                 render();
@@ -964,7 +1075,7 @@ public class Main extends Activity {
               countdown.postDelayed(this, 1000);
             }
           };
-      countdown.post(timer);
+      countdown.post(ticker);
       btn(c, "End session", () -> confirm("End this session early?", Data::finishStudy));
       btn(
           c,
@@ -1004,7 +1115,7 @@ public class Main extends Activity {
           tab = 3;
           settingsSection(3);
         });
-    var usage = Guard.usage(this);
+    Map<String, Long> usage = access() ? Guard.usage(this) : Collections.emptyMap();
     long total = usage.values().stream().mapToLong(Long::longValue).sum() / 60000;
     label(page, "Daily limits   ·   " + total + "m today", 18, ink);
     btn(page, "+ Choose apps & set limits", this::choose);
@@ -1014,6 +1125,7 @@ public class Main extends Activity {
       if (limit == 0 && !yes("allow/" + app)) continue;
       String free = "free/" + today() + app;
       long expiry = num("expire/" + today() + app, 0);
+      if (expiry > now()) focusDeadline = Math.min(focusDeadline, expiry);
       var item =
           card(
               get(key),
@@ -1143,7 +1255,7 @@ public class Main extends Activity {
   void settingsSection(int i) {
     section = i;
     render();
-    scroll.scrollTo(0, 0);
+    topOfPage();
   }
 
   @Override

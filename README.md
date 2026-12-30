@@ -2,7 +2,7 @@
 
 [Download the signed APK](https://github.com/chakradharreddy141-netizen/arc/releases/latest) · [All releases](https://github.com/chakradharreddy141-netizen/arc/releases) · [Report an issue](https://github.com/chakradharreddy141-netizen/arc/issues)
 
-**Android 9+ · Arc 1.0.2 · Personal use**
+**Android 9+ · Arc 1.0.3 · Personal use**
 Start with a class, add a deadline and choose which apps can interrupt a study session. All three work offline. Google sign-in requires separate configuration.
 
 <p align="center">
@@ -77,4 +77,4 @@ Start with Rules for policy, Alerts for scheduling, Guard for enforcement, Impor
 
 ## Verification
 
-Read [the performance comparison](docs/PERFORMANCE.md) and [the test report](docs/TESTING.md) for checks and limitations. Live Gmail and Gemini account access, physical-device overnight alarms, manufacturer battery policies and real campus timetable accuracy remain unverified.
+Read [the tab switching results](docs/SWITCHING.md), [the performance comparison](docs/PERFORMANCE.md) and [the test report](docs/TESTING.md) for checks and limitations. Live Gmail and Gemini account access, physical-device overnight alarms, manufacturer battery policies and real campus timetable accuracy remain unverified.
